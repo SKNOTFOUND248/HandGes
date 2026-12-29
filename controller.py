@@ -8,10 +8,12 @@ from __future__ import annotations
 import logging
 import math
 import threading
+from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Optional
 
+from pynput.keyboard import Controller as KeyboardController, Key
 from pynput.mouse import Button, Controller as MouseController
 
 from gestures import Gesture, GestureReading
@@ -37,6 +39,13 @@ class ControllerConfig:
     pause_hold_s: float = 1.5
     enable_palm_pause: bool = True
     enable_fist_recenter: bool = True
+    enable_swipe: bool = True
+    swipe_mode: str = "scroll"        # "scroll" (+1/-1 wheel) | "arrow" (Up/Down keys)
+    swipe_scroll_ticks: int = 1       # Wheel ticks per swipe (+1 up, -1 down)
+    swipe_min_distance: float = 0.13  # Normalized camera height fraction
+    swipe_min_speed: float = 0.65     # Frame heights per second
+    swipe_window_s: float = 0.28      # Max lookback window for a flick
+    swipe_cooldown_s: float = 0.65    # Ignores return stroke after firing
     pre_pinch_ratio: float = 0.42
     pre_pinch_damping: float = 0.25
 
@@ -50,6 +59,7 @@ class HandMouseController:
         screen_height: int = 1080,
         screen_center: Optional[tuple[float, float]] = None,
         mouse: Optional[MouseController] = None,
+        keyboard: Optional[KeyboardController] = None,
         direct_move: bool = True,
         on_click: Optional[Callable[[str], None]] = None,
     ) -> None:
@@ -59,12 +69,15 @@ class HandMouseController:
             screen_center if screen_center is not None else (960.0, self.screen_height * 0.5)
         )
         self.mouse = mouse if mouse is not None else MouseController()
+        self._keyboard = keyboard
         self.direct_move = direct_move
         self._on_click = on_click
 
         self.state: ControllerState = ControllerState.IDLE
         self.paused: bool = False
         self._fist_centered: bool = False
+        self._swipe_samples: deque[tuple[float, float]] = deque()
+        self._swipe_cooldown_until: float = 0.0
 
         self._lock = threading.Lock()
         self._target_pos: Optional[tuple[float, float]] = None
@@ -131,6 +144,7 @@ class HandMouseController:
         self._scroll_cooldown_until = 0.0
         self._last_scroll_tick_time = -10.0
         self._fist_centered = False
+        self._swipe_samples.clear()
 
     def on_hand_lost(self) -> None:
         """Called when no hand is detected; releases buttons and resets holds."""
@@ -147,6 +161,56 @@ class HandMouseController:
     def toggle_pause(self) -> bool:
         self.set_paused(not self.paused)
         return self.paused
+
+    def _fire_swipe(self, direction: int) -> None:
+        """Execute a discrete +1 (up) or -1 (down) swipe action."""
+        label = "UP" if direction > 0 else "DOWN"
+        if self.config.swipe_mode.lower() == "arrow":
+            if self._keyboard is None:
+                self._keyboard = KeyboardController()
+            key = Key.up if direction > 0 else Key.down
+            self._keyboard.tap(key)
+            logger.info("Swipe %s (arrow key)", label)
+        else:
+            ticks = max(1, int(self.config.swipe_scroll_ticks)) * direction
+            self.mouse.scroll(0, ticks)
+            logger.info("Swipe %s (scroll %+d)", label, ticks)
+
+    def _check_swipe(self, gesture: Gesture, palm_y: float, now: float) -> bool:
+        """Detect a quick vertical OPEN_PALM flick (up -> +1, down -> -1)."""
+        if not self.config.enable_swipe or gesture != Gesture.OPEN_PALM:
+            self._swipe_samples.clear()
+            return False
+
+        if now < self._swipe_cooldown_until:
+            self._swipe_samples.clear()
+            return False
+
+        self._swipe_samples.append((now, palm_y))
+        cutoff = now - self.config.swipe_window_s
+        while self._swipe_samples and self._swipe_samples[0][0] < cutoff:
+            self._swipe_samples.popleft()
+
+        if len(self._swipe_samples) < 2:
+            return False
+
+        t0, y0 = self._swipe_samples[0]
+        dt = now - t0
+        if dt < 0.05:
+            return False
+
+        dy = palm_y - y0
+        speed = abs(dy) / dt
+        if abs(dy) >= self.config.swipe_min_distance and speed >= self.config.swipe_min_speed:
+            direction = 1 if dy < 0 else -1
+            self._fire_swipe(direction)
+            self._swipe_samples.clear()
+            self._swipe_cooldown_until = now + self.config.swipe_cooldown_s
+            # A flick resets the hold-to-pause timer so swiping never pauses by mistake.
+            self._palm_hold_start = now
+            return True
+
+        return False
 
     def _check_palm_pause_toggle(self, gesture: Gesture, now: float) -> bool:
         """Return True if open palm has been held long enough to toggle pause."""
@@ -184,6 +248,10 @@ class HandMouseController:
 
         if self.paused:
             self.release_all()
+            return self.state
+
+        # Open-palm quick vertical flick -> discrete +1 / -1 swipe (great for Reels/Shorts).
+        if self._check_swipe(gesture, reading.scroll_y, now):
             return self.state
 
         # Closed fist / Rock pose: stop tracking, release buttons, and smoothly

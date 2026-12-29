@@ -358,3 +358,86 @@ def test_fist_classifies_and_recenters_cursor_to_middle() -> None:
     # Opening hand resumes tracking immediately
     ctl.update((400.0, 300.0), clf.update(_open_palm()), now=1.1)
     assert mouse.position == (400, 300)
+
+
+def test_open_palm_swipe_up_and_down_fire_discrete_scroll_with_cooldown() -> None:
+    from gestures import GestureReading
+
+    mouse = _FakeMouse()
+    ctl = HandMouseController(
+        ControllerConfig(
+            enable_swipe=True,
+            swipe_mode="scroll",
+            swipe_scroll_ticks=1,
+            swipe_min_distance=0.13,
+            swipe_min_speed=0.65,
+            swipe_cooldown_s=0.65,
+            pause_hold_s=1.5,
+        ),
+        mouse=mouse,
+    )
+
+    def palm_at(y: float) -> GestureReading:
+        return GestureReading(
+            gesture=Gesture.OPEN_PALM,
+            raw_gesture=Gesture.OPEN_PALM,
+            palm_size=0.25,
+            index_pinch_ratio=1.2,
+            middle_pinch_ratio=1.3,
+            scroll_y=y,
+            fingers_up=(True, True, True, True, True),
+        )
+
+    # Quick flick UP (y decreases: 0.65 -> 0.45 in 0.15 s) -> scroll +1
+    ctl.update((500.0, 500.0), palm_at(0.65), now=0.00)
+    ctl.update((500.0, 500.0), palm_at(0.45), now=0.15)
+    assert mouse.events == [("scroll", 0, 1)]
+    assert not ctl.paused
+
+    # Return stroke downward inside cooldown MUST NOT fire swipe down
+    ctl.update((500.0, 500.0), palm_at(0.45), now=0.25)
+    ctl.update((500.0, 500.0), palm_at(0.70), now=0.40)
+    assert mouse.events == [("scroll", 0, 1)]
+
+    # After cooldown expires, quick flick DOWN (y increases: 0.40 -> 0.62) -> scroll -1
+    ctl.update((500.0, 500.0), palm_at(0.40), now=1.00)
+    ctl.update((500.0, 500.0), palm_at(0.62), now=1.15)
+    assert mouse.events == [("scroll", 0, 1), ("scroll", 0, -1)]
+
+
+def test_open_palm_swipe_arrow_mode_taps_up_and_down_keys() -> None:
+    from pynput.keyboard import Key
+    from gestures import GestureReading
+
+    class _FakeKeyboard:
+        def __init__(self) -> None:
+            self.taps: list = []
+
+        def tap(self, key) -> None:
+            self.taps.append(key)
+
+    kb = _FakeKeyboard()
+    ctl = HandMouseController(
+        ControllerConfig(enable_swipe=True, swipe_mode="arrow", swipe_cooldown_s=0.5),
+        mouse=_FakeMouse(),
+        keyboard=kb,
+    )
+
+    def palm_at(y: float) -> GestureReading:
+        return GestureReading(
+            gesture=Gesture.OPEN_PALM,
+            raw_gesture=Gesture.OPEN_PALM,
+            palm_size=0.25,
+            index_pinch_ratio=1.2,
+            middle_pinch_ratio=1.3,
+            scroll_y=y,
+            fingers_up=(True, True, True, True, True),
+        )
+
+    ctl.update((500.0, 500.0), palm_at(0.40), now=0.00)
+    ctl.update((500.0, 500.0), palm_at(0.65), now=0.15)
+    assert kb.taps == [Key.down]
+
+    ctl.update((500.0, 500.0), palm_at(0.65), now=0.80)
+    ctl.update((500.0, 500.0), palm_at(0.40), now=0.95)
+    assert kb.taps == [Key.down, Key.up]

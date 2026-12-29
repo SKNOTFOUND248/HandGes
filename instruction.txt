@@ -67,6 +67,13 @@ Scroll (with your fingers):
   Note: Scrolling is already built in and enabled by default.
   If scrolling feels too fast or too slow, edit scroll_gain in config.yaml.
 
+Swipe up / down (for Reels / Shorts):
+  With an OPEN PALM, quickly flick your hand UP or DOWN:
+  - Quick flick UP   -> scrolls +1 step (previous reel)
+  - Quick flick DOWN -> scrolls -1 step (next reel)
+  A short cooldown ignores your hand returning to center.
+  Tip: set gestures.swipe_mode: arrow in config.yaml to send Up/Down keys.
+
 Pause cursor & recenter (Rock pose / closed fist):
   Close all fingers into a fist (rock pose). The cursor immediately stops
   tracking, releases any held button, and glides cleanly to the middle of

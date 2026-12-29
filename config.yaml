@@ -62,6 +62,12 @@ gestures:
   scroll_exit_cooldown_s: 0.45 # Blocks accidental right/left clicks right after scrolling
   enable_palm_pause: true      # Set false to pause only with hotkey / tray icon
   enable_fist_recenter: true   # Closed fist (rock) stops cursor & glides to screen center
+  enable_swipe: true           # Open-palm quick flick up/down -> scroll +1 / -1 (Reels/Shorts)
+  swipe_mode: scroll           # "scroll" (+1/-1 wheel) | "arrow" (Up/Down keys)
+  swipe_scroll_ticks: 1        # Scroll notches per swipe
+  swipe_min_distance: 0.13     # Normalized vertical flick distance
+  swipe_min_speed: 0.65        # Min flick speed (frame heights / sec)
+  swipe_cooldown_s: 0.65       # Ignores return stroke after a swipe
   pause_hold_s: 1.5
 
 controller:

@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/Acceleration-WebGPU_%2F_CPU-10B981" alt="WebGPU / CPU" />
     <img src="https://img.shields.io/badge/OpenCV-5.x-5C3EE8?logo=opencv&logoColor=white" alt="OpenCV" />
     <img src="https://img.shields.io/badge/NumPy-2.x-013243?logo=numpy&logoColor=white" alt="NumPy" />
-    <img src="https://img.shields.io/badge/Tests-35_passing-22C55E?logo=pytest&logoColor=white" alt="Tests passing" />
+    <img src="https://img.shields.io/badge/Tests-38_passing-22C55E?logo=pytest&logoColor=white" alt="Tests passing" />
     <img src="https://img.shields.io/badge/Privacy-100%25_Local-0F766E" alt="100% Local Privacy" />
   </p>
 
@@ -119,6 +119,7 @@ flowchart LR
 | Thumb + index pinch & hold (`0.35 s` or `12 px`) | Drag and drop |
 | Thumb + middle pinch | Right click (latched — one click per pinch) |
 | Index + middle fingers up, move vertically | Scroll up / down (keep ring & pinky curled) |
+| Open palm quick flick up / down | Swipe **+1 / -1** scroll step (great for Reels / Shorts) |
 | Closed fist (rock pose ✊) | Pause cursor movement & glide cleanly to screen center |
 | Open palm held `1.5 s` | Pause or resume *(optional)* |
 | `Ctrl + Alt + P` or tray icon | Global pause / resume |
@@ -215,6 +216,7 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 | `gestures.scroll_gain` | `0.08` | Vertical scroll speed multiplier |
 | `gestures.enable_palm_pause` | `true` | Set `false` to pause only with hotkey / tray |
 | `gestures.enable_fist_recenter` | `true` | Closed fist (rock pose) pauses & centers cursor |
+| `gestures.enable_swipe` / `swipe_mode` | `true` / `scroll` | Open-palm flick up/down (`+1`/`-1` scroll or `arrow` keys) |
 | `gestures.pause_hold_s` | `1.5` | Hold duration for open-palm pause/resume |
 | `controller.pause_hotkey` | `<ctrl>+<alt>+p` | Global pause/resume shortcut |
 | `controller.quit_hotkey` | `<ctrl>+<alt>+q` | Global clean exit shortcut (`""` disables) |
@@ -228,13 +230,13 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Current suite (**35 unit tests**) covers:
+Current suite (**38 unit tests**) covers:
 - One Euro 1D/2D filtering, jitter attenuation, non-positive `dt`, reset, micro-jitter deadzone
 - `CursorInterpolator` convergence, damping scale, clamped velocity prediction & reversal damping
 - `ScreenMapper` control box, sensitivity scaling, nonlinear acceleration curve, weighted palm centroid, outlier spike rejection
 - Magnetic UI target pull math (`magnet.py`) & headless `CursorHud` state updates
 - Scale-invariant pinch ratio, hysteresis, debounce, deep 1-frame tap, closed-fist rejection, scroll/open-palm classification
-- State-machine click freeze & snap, twitch-safe drag thresholds, right-click latch, `SCROLL → PINCHED`, hand-loss button release, pre-pinch damping, palm pause toggle
+- State-machine click freeze & snap, twitch-safe drag thresholds, right-click latch, post-scroll cooldown, closed-fist (rock) pause/recenter, open-palm swipe `+1`/`-1` (scroll & arrow modes), hand-loss button release, pre-pinch damping, palm pause toggle
 
 ---
 
