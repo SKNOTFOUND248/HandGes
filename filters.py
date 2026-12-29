@@ -76,22 +76,28 @@ class OneEuroFilter:
 
 
 class OneEuroFilter2D:
-    """Two-dimensional One Euro filter for (x, y) screen coordinates."""
+    """Two-dimensional One Euro filter with optional micro-jitter deadzone."""
 
     def __init__(
         self,
-        min_cutoff: float = 1.0,
-        beta: float = 0.007,
+        min_cutoff: float = 0.4,
+        beta: float = 0.015,
         d_cutoff: float = 1.0,
+        deadzone_px: float = 0.0,
     ) -> None:
+        if deadzone_px < 0:
+            raise ValueError("deadzone_px must be non-negative.")
         self._fx = OneEuroFilter(min_cutoff=min_cutoff, beta=beta, d_cutoff=d_cutoff)
         self._fy = OneEuroFilter(min_cutoff=min_cutoff, beta=beta, d_cutoff=d_cutoff)
+        self.deadzone_px = float(deadzone_px)
         self._last_time: Optional[float] = None
+        self._last_out: Optional[tuple[float, float]] = None
 
     def reset(self) -> None:
         self._fx.reset()
         self._fy.reset()
         self._last_time = None
+        self._last_out = None
 
     def filter(
         self,
@@ -111,4 +117,52 @@ class OneEuroFilter2D:
         elif timestamp is not None:
             self._last_time = timestamp
 
-        return (self._fx.filter(x, dt), self._fy.filter(y, dt))
+        out = (self._fx.filter(x, dt), self._fy.filter(y, dt))
+
+        # Soft deadzone suppresses tiny stationary jitter without snapping harshly.
+        if self.deadzone_px > 0 and self._last_out is not None:
+            dx = out[0] - self._last_out[0]
+            dy = out[1] - self._last_out[1]
+            dist = math.hypot(dx, dy)
+            if dist < self.deadzone_px:
+                return self._last_out
+            # Ramp smoothly beyond deadzone so crossing the edge never jumps.
+            scale = (dist - self.deadzone_px) / dist
+            # Keep filter output moving continuously while blending anchor gently.
+            out = (
+                self._last_out[0] + dx * max(0.35, scale),
+                self._last_out[1] + dy * max(0.35, scale),
+            )
+
+        self._last_out = out
+        return out
+
+
+class CursorInterpolator:
+    """Critically-damped exponential smoother for high-FPS cursor rendering (60-120 Hz)."""
+
+    def __init__(self, response_hz: float = 28.0) -> None:
+        if response_hz <= 0:
+            raise ValueError("response_hz must be positive.")
+        self.response_hz = float(response_hz)
+        self._current: Optional[tuple[float, float]] = None
+
+    def reset(self, pos: Optional[tuple[float, float]] = None) -> None:
+        self._current = pos
+
+    def step(
+        self,
+        target: tuple[float, float],
+        dt: float,
+        damping_scale: float = 1.0,
+    ) -> tuple[float, float]:
+        if self._current is None or dt <= 0.0:
+            self._current = target
+            return target
+        # Frame-rate independent exponential smoothing toward target.
+        rate = max(0.0, self.response_hz * damping_scale)
+        alpha = 1.0 - math.exp(-rate * dt)
+        cx = self._current[0] + (target[0] - self._current[0]) * alpha
+        cy = self._current[1] + (target[1] - self._current[1]) * alpha
+        self._current = (cx, cy)
+        return self._current
