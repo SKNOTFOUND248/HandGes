@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
@@ -32,7 +33,10 @@ class ControllerConfig:
     double_click_s: float = 0.40
     scroll_gain: float = 0.08
     scroll_deadzone_px: float = 2.0
-    pause_hold_s: float = 1.0
+    pause_hold_s: float = 1.5
+    enable_palm_pause: bool = True
+    pre_pinch_ratio: float = 0.36
+    pre_pinch_damping: float = 0.25
 
 
 class HandMouseController:
@@ -43,13 +47,19 @@ class HandMouseController:
         config: ControllerConfig | None = None,
         screen_height: int = 1080,
         mouse: Optional[MouseController] = None,
+        direct_move: bool = True,
     ) -> None:
         self.config = config or ControllerConfig()
         self.screen_height = max(1, int(screen_height))
         self.mouse = mouse if mouse is not None else MouseController()
+        self.direct_move = direct_move
 
         self.state: ControllerState = ControllerState.IDLE
         self.paused: bool = False
+
+        self._lock = threading.Lock()
+        self._target_pos: Optional[tuple[float, float]] = None
+        self._target_damping: float = 1.0
 
         self._left_button_down: bool = False
         self._pinch_start_time: float = 0.0
@@ -64,7 +74,27 @@ class HandMouseController:
         self._palm_hold_start: Optional[float] = None
         self._palm_toggle_latched: bool = False
 
-    def _move_cursor(self, x: float, y: float) -> None:
+    def get_cursor_target(self) -> tuple[Optional[tuple[float, float]], float]:
+        """Thread-safe snapshot of (target_pos, damping_scale) for the cursor ticker."""
+        with self._lock:
+            return (self._target_pos, self._target_damping)
+
+    def _set_cursor_target(
+        self,
+        pos: Optional[tuple[float, float]],
+        damping: float = 1.0,
+    ) -> None:
+        with self._lock:
+            self._target_pos = pos
+            self._target_damping = damping
+
+    def _move_cursor(self, x: float, y: float, damping: float = 1.0) -> None:
+        if self.direct_move:
+            self.mouse.position = (int(round(x)), int(round(y)))
+        self._set_cursor_target((x, y), damping=damping)
+
+    def apply_interpolated_cursor(self, x: float, y: float) -> None:
+        """Called by the high-FPS cursor ticker thread."""
         self.mouse.position = (int(round(x)), int(round(y)))
 
     def _press_left(self) -> None:
@@ -83,6 +113,7 @@ class HandMouseController:
         """Immediately release any held mouse buttons and return to IDLE."""
         self._release_left()
         self.state = ControllerState.IDLE
+        self._set_cursor_target(None, damping=1.0)
         self._right_click_latched = False
         self._last_scroll_y = None
         self._scroll_accum = 0.0
@@ -105,7 +136,7 @@ class HandMouseController:
 
     def _check_palm_pause_toggle(self, gesture: Gesture, now: float) -> bool:
         """Return True if open palm has been held long enough to toggle pause."""
-        if gesture != Gesture.OPEN_PALM:
+        if not self.config.enable_palm_pause or gesture != Gesture.OPEN_PALM:
             self._palm_hold_start = None
             self._palm_toggle_latched = False
             return False
@@ -146,23 +177,34 @@ class HandMouseController:
             self._right_click_latched = False
 
         if self.state == ControllerState.IDLE:
-            self._move_cursor(pos[0], pos[1])
+            # Pre-pinch damping: gently steady cursor as thumb nears index tip.
+            damping = 1.0
+            if (
+                self.config.pre_pinch_ratio > 0
+                and reading.index_pinch_ratio < self.config.pre_pinch_ratio
+                and gesture == Gesture.MOVE
+            ):
+                damping = self.config.pre_pinch_damping
+            self._move_cursor(pos[0], pos[1], damping=damping)
 
             if gesture == Gesture.INDEX_PINCH:
                 self.state = ControllerState.PINCHED
                 self._pinch_start_time = now
                 self._pinch_start_pos = pos
+                self._set_cursor_target(pos, damping=0.0)
             elif gesture == Gesture.MIDDLE_PINCH and not self._right_click_latched:
                 self.mouse.click(Button.right, 1)
                 self._right_click_latched = True
                 logger.debug("Right click at (%.0f, %.0f)", pos[0], pos[1])
             elif gesture == Gesture.SCROLL:
                 self.state = ControllerState.SCROLL
+                self._set_cursor_target(None, damping=1.0)
                 self._last_scroll_y = reading.scroll_y
                 self._scroll_accum = 0.0
 
         elif self.state == ControllerState.PINCHED:
             # Cursor stays frozen during initial pinch so clicks don't drift.
+            self._set_cursor_target(self._pinch_start_pos, damping=0.0)
             if gesture != Gesture.INDEX_PINCH:
                 # Quick release -> left click (Windows handles double-click timing).
                 self.mouse.click(Button.left, 1)
@@ -183,12 +225,12 @@ class HandMouseController:
                 )
                 if held >= self.config.drag_hold_s or moved >= self.config.drag_move_px:
                     self._press_left()
-                    self._move_cursor(pos[0], pos[1])
+                    self._move_cursor(pos[0], pos[1], damping=1.0)
                     self.state = ControllerState.DRAG
                     logger.debug("Drag start (held=%.2fs, moved=%.1fpx)", held, moved)
 
         elif self.state == ControllerState.DRAG:
-            self._move_cursor(pos[0], pos[1])
+            self._move_cursor(pos[0], pos[1], damping=1.0)
             if gesture != Gesture.INDEX_PINCH:
                 self._release_left()
                 self.state = ControllerState.IDLE
