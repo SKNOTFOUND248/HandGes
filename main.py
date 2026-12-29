@@ -108,6 +108,7 @@ class HandGesApp:
         self.idle_timeout_s = float(cam_cfg.get("idle_timeout_s", 2.0))
         self.hand_loss_grace_s = max(0.0, float(ctl_cfg.get("hand_loss_grace_s", 0.18)))
         self.pause_hotkey = str(ctl_cfg.get("pause_hotkey", "<ctrl>+<alt>+p"))
+        self.quit_hotkey = str(ctl_cfg.get("quit_hotkey", "<ctrl>+<alt>+q") or "")
 
         self.cursor_hz = max(0, int(flt_cfg.get("cursor_hz", 90)))
         self.interpolator = CursorInterpolator(
@@ -226,14 +227,33 @@ class HandGesApp:
             if wait_s > 0:
                 self._stop_event.wait(timeout=wait_s)
 
+    def _quit_from_hotkey(self) -> None:
+        logger.info("Global quit hotkey pressed (%s); shutting down.", self.quit_hotkey)
+        self.controller.release_all()
+        self.request_stop()
+
     def _start_hotkey(self) -> None:
+        bindings: dict[str, Any] = {}
+        if self.pause_hotkey:
+            bindings[self.pause_hotkey] = self._toggle_pause
+        if self.quit_hotkey:
+            if self.quit_hotkey == self.pause_hotkey:
+                logger.warning("quit_hotkey matches pause_hotkey (%s); ignoring quit_hotkey.", self.quit_hotkey)
+            else:
+                bindings[self.quit_hotkey] = self._quit_from_hotkey
+        if not bindings:
+            return
         try:
-            self._hotkey = keyboard.GlobalHotKeys({self.pause_hotkey: self._toggle_pause})
+            self._hotkey = keyboard.GlobalHotKeys(bindings)
             self._hotkey.daemon = True
             self._hotkey.start()
-            logger.info("Global pause hotkey registered: %s", self.pause_hotkey)
+            logger.info(
+                "Global hotkeys registered: pause=%s quit=%s",
+                self.pause_hotkey or "disabled",
+                self.quit_hotkey if self.quit_hotkey in bindings else "disabled",
+            )
         except Exception:
-            logger.exception("Failed to register global hotkey %s", self.pause_hotkey)
+            logger.exception("Failed to register global hotkeys %s", list(bindings))
 
     def _stop_hotkey(self) -> None:
         if self._hotkey is not None:

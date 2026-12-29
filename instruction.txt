@@ -11,7 +11,19 @@ HOW TO START & STOP
    (bottom-right, near the clock; check the "^" overflow arrow).
    - Right-click the tray icon for: Pause / Resume, Open Config, Quit.
    - Double-click the tray icon to quickly Pause or Resume.
-   - Global hotkey: press Ctrl + Alt + P anywhere to Pause or Resume.
+   - Global pause hotkey: press Ctrl + Alt + P anywhere to Pause or Resume.
+   - Global quit hotkey:  press Ctrl + Alt + Q anywhere to completely close HandGes.
+
+HOW TO TURN OFF
+---------------
+- Background mode (.bat): Press Ctrl + Alt + Q (fastest), OR right-click
+  the HandGes icon in the system tray (bottom-right "^" arrow) -> Quit.
+  (Bare Esc does NOT close background mode — it only closes --debug.)
+- Debug window (--debug): Press Q or Esc.
+- If the tray icon is hidden: Open Task Manager and end pythonw.exe, or
+  run in PowerShell:  Get-Process pythonw | Stop-Process
+- To stop auto-start on boot: Press Win + R, type shell:startup, and
+  delete the start_handges.bat shortcut.
 
 2. Debug preview window (to see landmarks, box, and pinch ratios):
    Quit the background app from the tray icon first, then run in PowerShell:
@@ -104,7 +116,9 @@ Other useful settings:
   gestures.scroll_deadzone_px
     Ignore tiny vertical jitter while scrolling (default 2.0 px).
   controller.pause_hotkey
-    Global keyboard shortcut (default "<ctrl>+<alt>+p").
+    Global pause/resume shortcut (default "<ctrl>+<alt>+p").
+  controller.quit_hotkey
+    Global exit shortcut (default "<ctrl>+<alt>+q"). Set "" to disable.
   camera.index / backend
     Try index: 1 or backend: msmf if your webcam doesn't open on dshow.
 

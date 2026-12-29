@@ -59,4 +59,5 @@ gestures:
 
 controller:
   pause_hotkey: "<ctrl>+<alt>+p"
-  hand_loss_grace_s: 0.18 # Ignore 1-4 dropped blur frames before resetting
+  quit_hotkey: "<ctrl>+<alt>+q" # Cleanly exits HandGes from anywhere
+  hand_loss_grace_s: 0.18       # Ignore 1-4 dropped blur frames before resetting

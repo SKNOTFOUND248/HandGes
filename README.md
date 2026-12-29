@@ -104,6 +104,7 @@ flowchart LR
 | Index + middle fingers up, move vertically | Scroll up / down (keep ring & pinky curled) |
 | Open palm held `1.5 s` | Pause or resume *(optional)* |
 | `Ctrl + Alt + P` or tray icon | Global pause / resume |
+| `Ctrl + Alt + Q` or tray → **Quit** | Cleanly exit HandGes from anywhere |
 
 ---
 
@@ -150,6 +151,13 @@ Invoke-WebRequest `
   ```
   Press `Q` or `Esc` to exit.
 
+### How to Turn Off
+
+- **Global quit hotkey (background or debug):** press **`Ctrl + Alt + Q`** from anywhere — releases held mouse buttons and exits cleanly. *(Bare `Esc` only closes the `--debug` window.)*
+- **Tray menu:** click the `^` overflow arrow in the Windows taskbar → right-click the **HandGes** logo → **Quit**.
+- **Force stop (if tray is hidden):** open Task Manager and end `pythonw.exe`, or run `Get-Process pythonw | Stop-Process` in PowerShell.
+- **Disable auto-start:** open `shell:startup` (`Win + R`) and delete the `start_handges.bat` shortcut.
+
 For a short offline cheat sheet, see [`instruction.txt`](instruction.txt).
 
 ---
@@ -186,6 +194,7 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 | `gestures.enable_palm_pause` | `true` | Set `false` to pause only with hotkey / tray |
 | `gestures.pause_hold_s` | `1.5` | Hold duration for open-palm pause/resume |
 | `controller.pause_hotkey` | `<ctrl>+<alt>+p` | Global pause/resume shortcut |
+| `controller.quit_hotkey` | `<ctrl>+<alt>+q` | Global clean exit shortcut (`""` disables) |
 | `controller.hand_loss_grace_s` | `0.18` | Ignores brief blur drops before resetting |
 
 ---
