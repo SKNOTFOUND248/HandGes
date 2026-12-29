@@ -98,12 +98,28 @@ def test_pinch_hysteresis_prevents_flicker() -> None:
 
 
 def test_pinch_confirms_in_two_frames_and_releases_immediately() -> None:
-    clf = GestureClassifier(GestureConfig(confirm_frames=3, pinch_confirm_frames=2))
+    clf = GestureClassifier(GestureConfig(confirm_frames=3, pinch_confirm_frames=2, deep_pinch_ratio=0.0))
     pinch = _with_pinch(8, 0.15)
     assert clf.update(pinch).gesture == Gesture.MOVE
     assert clf.update(pinch).gesture == Gesture.INDEX_PINCH
     # Immediate release (1 frame above end ratio) for crisp clicks
     assert clf.update(_open_palm()).gesture != Gesture.INDEX_PINCH
+
+
+def test_deep_clean_pinch_triggers_immediately_and_closed_fist_is_rejected() -> None:
+    clf = GestureClassifier(
+        GestureConfig(confirm_frames=3, pinch_confirm_frames=2, pinch_min_separation=0.18, deep_pinch_ratio=0.22)
+    )
+    # Deep clean index pinch (far from middle) confirms in 1 frame
+    assert clf.update(_with_pinch(8, 0.15)).gesture == Gesture.INDEX_PINCH
+    clf.reset()
+
+    # Closed-fist ambiguity (both thumb-index and thumb-middle very close) is rejected
+    fist = _base_hand()
+    fist[8] = fist[4] + np.array([0.036, 0.0, 0.0], dtype=np.float32)   # idx_r = 0.18
+    fist[12] = fist[4] + np.array([0.044, 0.0, 0.0], dtype=np.float32)  # mid_r = 0.22
+    assert clf.update(fist).gesture != Gesture.INDEX_PINCH
+    assert clf.update(fist).gesture != Gesture.MIDDLE_PINCH
 
 
 def test_posture_debounce_requires_three_consecutive_frames() -> None:

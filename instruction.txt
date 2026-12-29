@@ -45,6 +45,7 @@ Move cursor:
 
 Left click:
   Quickly pinch thumb tip + index fingertip together, then release.
+  (Keep your palm facing the camera so both fingertips are visible.)
 
 Double-click:
   Do two quick thumb + index pinches in a row.

@@ -30,10 +30,12 @@ class Gesture(str, Enum):
 class GestureConfig:
     pinch_start_ratio: float = 0.30
     pinch_end_ratio: float = 0.44
+    pinch_min_separation: float = 0.18
+    deep_pinch_ratio: float = 0.22
     confirm_frames: int = 3
     pinch_confirm_frames: int = 2
     finger_extend_margin: float = 1.12
-    thumb_extend_margin: float = 1.08
+    thumb_extend_margin: float = 1.05
 
 
 @dataclass(frozen=True)
@@ -136,24 +138,37 @@ class GestureClassifier:
             idx_r = _dist2d(landmarks[4], landmarks[8]) / palm
             mid_r = _dist2d(landmarks[4], landmarks[12]) / palm
 
+        sep_min = self.config.pinch_min_separation
         if self._index_pinching:
-            self._index_pinching = self._update_hysteresis(True, idx_r)
+            self._index_pinching = self._update_hysteresis(True, idx_r) and (mid_r - idx_r >= 0.05)
             self._middle_pinching = False
         elif self._middle_pinching:
-            self._middle_pinching = self._update_hysteresis(True, mid_r)
+            self._middle_pinching = self._update_hysteresis(True, mid_r) and (idx_r - mid_r >= 0.05)
             self._index_pinching = False
         else:
-            idx_start = idx_r < self.config.pinch_start_ratio
-            mid_start = mid_r < self.config.pinch_start_ratio
-            if idx_start and mid_start:
-                # Pick whichever fingertip is actually closer to the thumb.
-                if idx_r <= mid_r:
-                    self._index_pinching = True
-                else:
-                    self._middle_pinching = True
+            # Guard against extreme 2D foreshortening glitches (e.g. tilted SCROLL hand).
+            wrist = landmarks[0]
+            idx_pip_d = _dist2d(landmarks[6], wrist)
+            mid_pip_d = _dist2d(landmarks[10], wrist)
+            idx_ext = _dist2d(landmarks[8], wrist) / idx_pip_d if idx_pip_d > 1e-6 else 0.0
+            mid_ext = _dist2d(landmarks[12], wrist) / mid_pip_d if mid_pip_d > 1e-6 else 0.0
+            distorted = idx_ext > 3.0 or mid_ext > 3.0
+
+            if distorted:
+                self._index_pinching = False
+                self._middle_pinching = False
             else:
-                self._index_pinching = idx_start
-                self._middle_pinching = mid_start
+                # Requiring fingertip separation rejects closed-fist / overlapping false clicks.
+                idx_start = idx_r < self.config.pinch_start_ratio and (mid_r - idx_r >= sep_min)
+                mid_start = mid_r < self.config.pinch_start_ratio and (idx_r - mid_r >= sep_min)
+                if idx_start and mid_start:
+                    if idx_r <= mid_r:
+                        self._index_pinching = True
+                    else:
+                        self._middle_pinching = True
+                else:
+                    self._index_pinching = idx_start
+                    self._middle_pinching = mid_start
 
         fingers_up = self._detect_fingers_up(landmarks)
         raw = self._classify_raw(self._index_pinching, self._middle_pinching, fingers_up)
@@ -164,13 +179,23 @@ class GestureClassifier:
         else:
             # Pinch already has hysteresis: confirm entry faster and release immediately
             # so quick left/right clicks feel crisp and never get swallowed.
+            # When NOT scrolling, an ultra-clean deep pinch with wide separation confirms
+            # on a single frame so fast taps at ~15-25 FPS never get dropped.
             is_pinch_release = (
                 self._confirmed in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
                 and raw not in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
             )
             is_pinch_entry = raw in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
+            is_deep_clean = (
+                self._confirmed != Gesture.SCROLL
+                and self.config.deep_pinch_ratio > 0
+                and (
+                    (raw == Gesture.INDEX_PINCH and idx_r < self.config.deep_pinch_ratio and (mid_r - idx_r) >= 0.30)
+                    or (raw == Gesture.MIDDLE_PINCH and mid_r < self.config.deep_pinch_ratio and (idx_r - mid_r) >= 0.30)
+                )
+            )
 
-            if is_pinch_release:
+            if is_pinch_release or is_deep_clean:
                 needed = 1
             elif is_pinch_entry:
                 needed = min(self.config.pinch_confirm_frames, self.config.confirm_frames)

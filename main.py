@@ -159,6 +159,8 @@ class HandGesApp:
             GestureConfig(
                 pinch_start_ratio=float(ges_cfg.get("pinch_start_ratio", 0.30)),
                 pinch_end_ratio=float(ges_cfg.get("pinch_end_ratio", 0.44)),
+                pinch_min_separation=float(ges_cfg.get("pinch_min_separation", 0.18)),
+                deep_pinch_ratio=float(ges_cfg.get("deep_pinch_ratio", 0.22)),
                 confirm_frames=int(ges_cfg.get("confirm_frames", 3)),
                 pinch_confirm_frames=int(ges_cfg.get("pinch_confirm_frames", 2)),
             )

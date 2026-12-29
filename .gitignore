@@ -8,6 +8,7 @@ __pycache__/
 # Runtime logs & local binaries
 logs/
 models/*.task
+calibration/
 
 # OS / editor artifacts
 .DS_Store

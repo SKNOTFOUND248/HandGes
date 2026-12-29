@@ -43,12 +43,14 @@ filter:
   response_hz: 28.0    # Smoothness of interpolation chase
 
 gestures:
-  pinch_start_ratio: 0.30   # Slightly forgiving for angled webcams
-  pinch_end_ratio: 0.44     # Hysteresis release threshold
-  pre_pinch_ratio: 0.42     # Damps cursor speed as thumb approaches index tip
+  pinch_start_ratio: 0.30     # Tuned from real hand calibration
+  pinch_end_ratio: 0.44       # Hysteresis release threshold
+  pinch_min_separation: 0.18  # Rejects closed-fist / overlapping false clicks
+  deep_pinch_ratio: 0.22      # 1-frame fast trigger for very clean pinches
+  pre_pinch_ratio: 0.42       # Damps cursor speed as thumb approaches index tip
   pre_pinch_damping: 0.25
-  confirm_frames: 3         # Posture debounce (SCROLL / OPEN_PALM)
-  pinch_confirm_frames: 2   # Faster click onset; release is immediate (1 frame)
+  confirm_frames: 3           # Posture debounce (SCROLL / OPEN_PALM)
+  pinch_confirm_frames: 2     # Fast click onset; release is immediate (1 frame)
   double_click_s: 0.40
   drag_hold_s: 0.45         # Prevents relaxed clicks turning into drags
   drag_move_px: 35.0        # Ignores small hand twitch during a click
