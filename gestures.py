@@ -28,9 +28,10 @@ class Gesture(str, Enum):
 
 @dataclass(frozen=True)
 class GestureConfig:
-    pinch_start_ratio: float = 0.25
-    pinch_end_ratio: float = 0.40
+    pinch_start_ratio: float = 0.30
+    pinch_end_ratio: float = 0.44
     confirm_frames: int = 3
+    pinch_confirm_frames: int = 2
     finger_extend_margin: float = 1.12
     thumb_extend_margin: float = 1.08
 
@@ -69,6 +70,8 @@ class GestureClassifier:
             raise ValueError("Require 0 < pinch_start_ratio < pinch_end_ratio.")
         if self.config.confirm_frames < 1:
             raise ValueError("confirm_frames must be >= 1.")
+        if self.config.pinch_confirm_frames < 1:
+            raise ValueError("pinch_confirm_frames must be >= 1.")
 
         self._index_pinching: bool = False
         self._middle_pinching: bool = False
@@ -158,15 +161,29 @@ class GestureClassifier:
         if raw == self._confirmed:
             self._candidate = raw
             self._candidate_count = 0
-        elif raw == self._candidate:
-            self._candidate_count += 1
-            if self._candidate_count >= self.config.confirm_frames:
-                self._confirmed = raw
-                self._candidate_count = 0
         else:
-            self._candidate = raw
-            self._candidate_count = 1
-            if self.config.confirm_frames == 1:
+            # Pinch already has hysteresis: confirm entry faster and release immediately
+            # so quick left/right clicks feel crisp and never get swallowed.
+            is_pinch_release = (
+                self._confirmed in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
+                and raw not in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
+            )
+            is_pinch_entry = raw in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
+
+            if is_pinch_release:
+                needed = 1
+            elif is_pinch_entry:
+                needed = min(self.config.pinch_confirm_frames, self.config.confirm_frames)
+            else:
+                needed = self.config.confirm_frames
+
+            if raw == self._candidate:
+                self._candidate_count += 1
+            else:
+                self._candidate = raw
+                self._candidate_count = 1
+
+            if self._candidate_count >= needed:
                 self._confirmed = raw
                 self._candidate_count = 0
 

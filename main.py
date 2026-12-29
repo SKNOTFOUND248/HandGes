@@ -156,21 +156,22 @@ class HandGesApp:
         )
         self.classifier = GestureClassifier(
             GestureConfig(
-                pinch_start_ratio=float(ges_cfg.get("pinch_start_ratio", 0.25)),
-                pinch_end_ratio=float(ges_cfg.get("pinch_end_ratio", 0.40)),
+                pinch_start_ratio=float(ges_cfg.get("pinch_start_ratio", 0.30)),
+                pinch_end_ratio=float(ges_cfg.get("pinch_end_ratio", 0.44)),
                 confirm_frames=int(ges_cfg.get("confirm_frames", 3)),
+                pinch_confirm_frames=int(ges_cfg.get("pinch_confirm_frames", 2)),
             )
         )
         self.controller = HandMouseController(
             config=ControllerConfig(
-                drag_hold_s=float(ges_cfg.get("drag_hold_s", 0.35)),
-                drag_move_px=float(ges_cfg.get("drag_move_px", 12.0)),
+                drag_hold_s=float(ges_cfg.get("drag_hold_s", 0.45)),
+                drag_move_px=float(ges_cfg.get("drag_move_px", 35.0)),
                 double_click_s=float(ges_cfg.get("double_click_s", 0.40)),
                 scroll_gain=float(ges_cfg.get("scroll_gain", 0.08)),
                 scroll_deadzone_px=float(ges_cfg.get("scroll_deadzone_px", 2.0)),
                 pause_hold_s=float(ges_cfg.get("pause_hold_s", 1.5)),
                 enable_palm_pause=bool(ges_cfg.get("enable_palm_pause", True)),
-                pre_pinch_ratio=float(ges_cfg.get("pre_pinch_ratio", 0.36)),
+                pre_pinch_ratio=float(ges_cfg.get("pre_pinch_ratio", 0.42)),
                 pre_pinch_damping=float(ges_cfg.get("pre_pinch_damping", 0.25)),
             ),
             screen_height=self.mapper.bounds.height,

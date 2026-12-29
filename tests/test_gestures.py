@@ -97,12 +97,21 @@ def test_pinch_hysteresis_prevents_flicker() -> None:
     assert r.gesture != Gesture.INDEX_PINCH
 
 
-def test_debounce_requires_three_consecutive_frames() -> None:
-    clf = GestureClassifier(GestureConfig(confirm_frames=3))
+def test_pinch_confirms_in_two_frames_and_releases_immediately() -> None:
+    clf = GestureClassifier(GestureConfig(confirm_frames=3, pinch_confirm_frames=2))
     pinch = _with_pinch(8, 0.15)
     assert clf.update(pinch).gesture == Gesture.MOVE
-    assert clf.update(pinch).gesture == Gesture.MOVE
     assert clf.update(pinch).gesture == Gesture.INDEX_PINCH
+    # Immediate release (1 frame above end ratio) for crisp clicks
+    assert clf.update(_open_palm()).gesture != Gesture.INDEX_PINCH
+
+
+def test_posture_debounce_requires_three_consecutive_frames() -> None:
+    clf = GestureClassifier(GestureConfig(confirm_frames=3, pinch_confirm_frames=2))
+    palm = _open_palm()
+    assert clf.update(palm).gesture == Gesture.MOVE
+    assert clf.update(palm).gesture == Gesture.MOVE
+    assert clf.update(palm).gesture == Gesture.OPEN_PALM
 
 
 def test_scroll_and_open_palm_classification() -> None:
@@ -238,3 +247,36 @@ def test_controller_pre_pinch_damping_and_disabled_palm_pause() -> None:
     target, damping = ctl.get_cursor_target()
     assert target == (120.0, 130.0)
     assert damping == pytest.approx(0.25)
+
+
+def test_controller_small_twitch_still_left_clicks_at_frozen_pos() -> None:
+    mouse = _FakeMouse()
+    ctl = HandMouseController(
+        ControllerConfig(drag_hold_s=0.45, drag_move_px=35.0),
+        mouse=mouse,
+        direct_move=False,
+    )
+    clf = GestureClassifier(GestureConfig(confirm_frames=1, pinch_confirm_frames=1))
+
+    ctl.update((200.0, 300.0), clf.update(_with_pinch(8, 0.15)), now=1.00)
+    assert ctl.state == ControllerState.PINCHED
+    # 22 px twitch while pinching (< 35 px drag threshold) stays PINCHED
+    ctl.update((222.0, 300.0), clf.update(_with_pinch(8, 0.15)), now=1.15)
+    assert ctl.state == ControllerState.PINCHED
+    # Releasing fires left click snapped strictly to the frozen start position
+    ctl.update((222.0, 300.0), clf.update(_open_palm()), now=1.22)
+    assert ctl.state == ControllerState.IDLE
+    assert mouse.position == (200, 300)
+    assert ("click", Button.left, 1) in mouse.events
+
+
+def test_controller_scroll_to_pinch_transitions_immediately() -> None:
+    mouse = _FakeMouse()
+    ctl = HandMouseController(mouse=mouse)
+    clf = GestureClassifier(GestureConfig(confirm_frames=1, pinch_confirm_frames=1))
+
+    ctl.update((50.0, 60.0), clf.update(_base_hand()), now=0.0)
+    assert ctl.state == ControllerState.SCROLL
+
+    ctl.update((55.0, 65.0), clf.update(_with_pinch(8, 0.15)), now=0.1)
+    assert ctl.state == ControllerState.PINCHED

@@ -43,17 +43,18 @@ filter:
   response_hz: 28.0    # Smoothness of interpolation chase
 
 gestures:
-  pinch_start_ratio: 0.25
-  pinch_end_ratio: 0.40
-  pre_pinch_ratio: 0.36   # Damps cursor speed as thumb approaches index tip
+  pinch_start_ratio: 0.30   # Slightly forgiving for angled webcams
+  pinch_end_ratio: 0.44     # Hysteresis release threshold
+  pre_pinch_ratio: 0.42     # Damps cursor speed as thumb approaches index tip
   pre_pinch_damping: 0.25
-  confirm_frames: 3
+  confirm_frames: 3         # Posture debounce (SCROLL / OPEN_PALM)
+  pinch_confirm_frames: 2   # Faster click onset; release is immediate (1 frame)
   double_click_s: 0.40
-  drag_hold_s: 0.35
-  drag_move_px: 12.0
+  drag_hold_s: 0.45         # Prevents relaxed clicks turning into drags
+  drag_move_px: 35.0        # Ignores small hand twitch during a click
   scroll_gain: 0.08
   scroll_deadzone_px: 2.0
-  enable_palm_pause: true # Set false to pause only with hotkey / tray icon
+  enable_palm_pause: true   # Set false to pause only with hotkey / tray icon
   pause_hold_s: 1.5
 
 controller:

@@ -28,14 +28,14 @@ class ControllerState(str, Enum):
 
 @dataclass(frozen=True)
 class ControllerConfig:
-    drag_hold_s: float = 0.35
-    drag_move_px: float = 12.0
+    drag_hold_s: float = 0.45
+    drag_move_px: float = 35.0
     double_click_s: float = 0.40
     scroll_gain: float = 0.08
     scroll_deadzone_px: float = 2.0
     pause_hold_s: float = 1.5
     enable_palm_pause: bool = True
-    pre_pinch_ratio: float = 0.36
+    pre_pinch_ratio: float = 0.42
     pre_pinch_damping: float = 0.25
 
 
@@ -206,15 +206,18 @@ class HandMouseController:
             # Cursor stays frozen during initial pinch so clicks don't drift.
             self._set_cursor_target(self._pinch_start_pos, damping=0.0)
             if gesture != Gesture.INDEX_PINCH:
-                # Quick release -> left click (Windows handles double-click timing).
+                # Explicitly snap cursor right before clicking so the 90 Hz ticker
+                # can never race a click onto a stale position.
+                cx, cy = self._pinch_start_pos
+                self.mouse.position = (int(round(cx)), int(round(cy)))
                 self.mouse.click(Button.left, 1)
                 is_double = (now - self._last_click_time) <= self.config.double_click_s
                 self._last_click_time = now
-                logger.debug(
+                logger.info(
                     "%s click at (%.0f, %.0f)",
                     "Double" if is_double else "Left",
-                    self._pinch_start_pos[0],
-                    self._pinch_start_pos[1],
+                    cx,
+                    cy,
                 )
                 self.state = ControllerState.IDLE
             else:
@@ -227,20 +230,29 @@ class HandMouseController:
                     self._press_left()
                     self._move_cursor(pos[0], pos[1], damping=1.0)
                     self.state = ControllerState.DRAG
-                    logger.debug("Drag start (held=%.2fs, moved=%.1fpx)", held, moved)
+                    logger.info("Drag start (held=%.2fs, moved=%.1fpx)", held, moved)
 
         elif self.state == ControllerState.DRAG:
             self._move_cursor(pos[0], pos[1], damping=1.0)
             if gesture != Gesture.INDEX_PINCH:
                 self._release_left()
                 self.state = ControllerState.IDLE
-                logger.debug("Drag end at (%.0f, %.0f)", pos[0], pos[1])
+                logger.info("Drag end at (%.0f, %.0f)", pos[0], pos[1])
 
         elif self.state == ControllerState.SCROLL:
             if gesture != Gesture.SCROLL:
                 self._last_scroll_y = None
                 self._scroll_accum = 0.0
                 self.state = ControllerState.IDLE
+                if gesture == Gesture.INDEX_PINCH:
+                    self.state = ControllerState.PINCHED
+                    self._pinch_start_time = now
+                    self._pinch_start_pos = pos
+                    self._set_cursor_target(pos, damping=0.0)
+                elif gesture == Gesture.MIDDLE_PINCH and not self._right_click_latched:
+                    self.mouse.click(Button.right, 1)
+                    self._right_click_latched = True
+                    logger.info("Right click at (%.0f, %.0f)", pos[0], pos[1])
             else:
                 if self._last_scroll_y is not None:
                     dy_px = (self._last_scroll_y - reading.scroll_y) * self.screen_height
