@@ -9,13 +9,15 @@ from pathlib import Path
 from typing import Callable
 
 import pystray
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageEnhance
 
 logger = logging.getLogger(__name__)
 
+_LOGO_PATH = Path(__file__).resolve().parent / "assets" / "logo.png"
 
-def _create_icon_image(active: bool, size: int = 64) -> Image.Image:
-    """Render a minimal circular status icon in memory."""
+
+def _create_fallback_icon(active: bool, size: int = 64) -> Image.Image:
+    """Render a minimal circular status icon if assets/logo.png is missing."""
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
@@ -23,11 +25,33 @@ def _create_icon_image(active: bool, size: int = 64) -> Image.Image:
     ring = (187, 247, 208, 255) if active else (209, 213, 219, 255)
 
     draw.ellipse((4, 4, size - 4, size - 4), fill=bg, outline=ring, width=4)
-    # Stylized palm dot + fingertip dots
     cx, cy = size // 2, size // 2 + 6
     draw.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=(255, 255, 255, 255))
     for dx, dy in ((-14, -14), (-5, -20), (5, -20), (14, -14)):
         draw.ellipse((cx + dx - 3, cy + dy - 3, cx + dx + 3, cy + dy + 3), fill=(255, 255, 255, 255))
+    return img
+
+
+def _create_icon_image(active: bool, size: int = 64) -> Image.Image:
+    """Load assets/logo.png for the tray icon, adding a clear status indicator."""
+    if not _LOGO_PATH.is_file():
+        return _create_fallback_icon(active=active, size=size)
+
+    img = Image.open(_LOGO_PATH).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+    if not active:
+        img = ImageEnhance.Color(img).enhance(0.0)
+        img = ImageEnhance.Brightness(img).enhance(0.75)
+
+    draw = ImageDraw.Draw(img)
+    dot_r = max(6, size // 6)
+    cx, cy = size - dot_r - 2, size - dot_r - 2
+    dot_fill = (34, 197, 94, 255) if active else (156, 163, 175, 255)
+    draw.ellipse(
+        (cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r),
+        fill=dot_fill,
+        outline=(15, 23, 42, 255),
+        width=max(1, size // 32),
+    )
     return img
 
 
