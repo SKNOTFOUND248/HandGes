@@ -49,6 +49,7 @@ class HandTracker:
         min_hand_detection_confidence: float = 0.5,
         min_hand_presence_confidence: float = 0.5,
         min_tracking_confidence: float = 0.5,
+        delegate: str = "auto",
     ) -> None:
         self.model_path = Path(model_path)
         if not self.model_path.is_file():
@@ -57,18 +58,50 @@ class HandTracker:
                 "Download hand_landmarker.task into models/ before running."
             )
 
-        base_options = mp_python.BaseOptions(model_asset_path=str(self.model_path))
-        options = mp_vision.HandLandmarkerOptions(
-            base_options=base_options,
-            running_mode=mp_vision.RunningMode.VIDEO,
-            num_hands=num_hands,
-            min_hand_detection_confidence=min_hand_detection_confidence,
-            min_hand_presence_confidence=min_hand_presence_confidence,
-            min_tracking_confidence=min_tracking_confidence,
-        )
-        self._landmarker = mp_vision.HandLandmarker.create_from_options(options)
+        mode = (delegate or "auto").lower()
+        if mode not in ("auto", "gpu", "cpu"):
+            raise ValueError(f"Unknown delegate {delegate!r}. Expected 'auto', 'gpu', or 'cpu'.")
+
+        candidates: list[tuple[str, mp_python.BaseOptions.Delegate]] = []
+        if mode in ("auto", "gpu"):
+            candidates.append(("GPU", mp_python.BaseOptions.Delegate.GPU))
+        if mode in ("auto", "cpu"):
+            candidates.append(("CPU", mp_python.BaseOptions.Delegate.CPU))
+
+        self._landmarker = None
+        self.active_delegate = "CPU"
+        last_exc: Optional[Exception] = None
+
+        for label, dlg in candidates:
+            try:
+                base_options = mp_python.BaseOptions(
+                    model_asset_path=str(self.model_path),
+                    delegate=dlg,
+                )
+                options = mp_vision.HandLandmarkerOptions(
+                    base_options=base_options,
+                    running_mode=mp_vision.RunningMode.VIDEO,
+                    num_hands=num_hands,
+                    min_hand_detection_confidence=min_hand_detection_confidence,
+                    min_hand_presence_confidence=min_hand_presence_confidence,
+                    min_tracking_confidence=min_tracking_confidence,
+                )
+                self._landmarker = mp_vision.HandLandmarker.create_from_options(options)
+                self.active_delegate = label
+                break
+            except Exception as exc:
+                last_exc = exc
+                logger.warning("HandLandmarker delegate %s unavailable: %s", label, exc)
+
+        if self._landmarker is None:
+            raise RuntimeError(f"Failed to initialize HandLandmarker: {last_exc}")
+
         self._last_timestamp_ms: int = -1
-        logger.info("HandLandmarker initialized from %s", self.model_path)
+        logger.info(
+            "HandLandmarker initialized from %s (delegate=%s)",
+            self.model_path,
+            self.active_delegate,
+        )
 
     def detect(self, bgr_frame: np.ndarray, timestamp_ms: int) -> Optional[HandDetection]:
         """Run single-hand landmark detection on a BGR OpenCV frame."""
