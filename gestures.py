@@ -178,9 +178,10 @@ class GestureClassifier:
             self._candidate_count = 0
         else:
             # Pinch already has hysteresis: confirm entry faster and release immediately
-            # so quick left/right clicks feel crisp and never get swallowed.
-            # When NOT scrolling, an ultra-clean deep pinch with wide separation confirms
-            # on a single frame so fast taps at ~15-25 FPS never get dropped.
+            # so quick left clicks feel crisp and never get swallowed.
+            # Guard: right-click (MIDDLE_PINCH) never uses the 1-frame deep shortcut, and
+            # leaving SCROLL for a pinch always requires full posture debounce so tilting
+            # your hand while scrolling cannot fire accidental clicks.
             is_pinch_release = (
                 self._confirmed in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
                 and raw not in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
@@ -188,11 +189,10 @@ class GestureClassifier:
             is_pinch_entry = raw in (Gesture.INDEX_PINCH, Gesture.MIDDLE_PINCH)
             is_deep_clean = (
                 self._confirmed != Gesture.SCROLL
+                and raw == Gesture.INDEX_PINCH
                 and self.config.deep_pinch_ratio > 0
-                and (
-                    (raw == Gesture.INDEX_PINCH and idx_r < self.config.deep_pinch_ratio and (mid_r - idx_r) >= 0.30)
-                    or (raw == Gesture.MIDDLE_PINCH and mid_r < self.config.deep_pinch_ratio and (idx_r - mid_r) >= 0.30)
-                )
+                and idx_r < self.config.deep_pinch_ratio
+                and (mid_r - idx_r) >= 0.30
             )
 
             if is_pinch_release or is_deep_clean:
@@ -212,7 +212,9 @@ class GestureClassifier:
                 self._confirmed = raw
                 self._candidate_count = 0
 
-        scroll_y = (float(landmarks[8][1]) + float(landmarks[12][1])) * 0.5
+        # Use palm vertical center (wrist + middle MCP) instead of fingertips so
+        # scrolling is jitter-free and curling a finger to click never looks like a scroll.
+        scroll_y = (float(landmarks[0][1]) + float(landmarks[9][1])) * 0.5
         return GestureReading(
             gesture=self._confirmed,
             raw_gesture=raw,

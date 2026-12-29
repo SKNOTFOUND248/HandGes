@@ -286,13 +286,31 @@ def test_controller_small_twitch_still_left_clicks_at_frozen_pos() -> None:
     assert ("click", Button.left, 1) in mouse.events
 
 
-def test_controller_scroll_to_pinch_transitions_immediately() -> None:
+def test_controller_scroll_exit_blocks_accidental_clicks_during_cooldown() -> None:
     mouse = _FakeMouse()
-    ctl = HandMouseController(mouse=mouse)
+    ctl = HandMouseController(ControllerConfig(scroll_exit_cooldown_s=0.45), mouse=mouse)
     clf = GestureClassifier(GestureConfig(confirm_frames=1, pinch_confirm_frames=1))
 
-    ctl.update((50.0, 60.0), clf.update(_base_hand()), now=0.0)
+    # Enter SCROLL and actually scroll vertically so cooldown arms
+    r1 = clf.update(_base_hand())
+    ctl.update((50.0, 60.0), r1, now=0.0)
     assert ctl.state == ControllerState.SCROLL
+    scrolled_hand = _base_hand()
+    scrolled_hand[:, 1] -= 0.08
+    ctl.update((50.0, 60.0), clf.update(scrolled_hand), now=0.05)
+    assert any(ev[0] == "scroll" for ev in mouse.events)
 
-    ctl.update((55.0, 65.0), clf.update(_with_pinch(8, 0.15)), now=0.1)
-    assert ctl.state == ControllerState.PINCHED
+    # Sudden middle pinch immediately after active scrolling must NOT right-click
+    ctl.update((55.0, 65.0), clf.update(_with_pinch(12, 0.15)), now=0.1)
+    assert ctl.state == ControllerState.IDLE
+    assert ("click", Button.right, 1) not in mouse.events
+
+    # Release and index pinch inside cooldown window must NOT start a click/pinch either
+    ctl.update((55.0, 65.0), clf.update(_open_palm()), now=0.2)
+    ctl.update((55.0, 65.0), clf.update(_with_pinch(8, 0.15)), now=0.3)
+    assert ctl.state == ControllerState.IDLE
+
+    # After cooldown expires, middle pinch right-clicks normally
+    ctl.update((55.0, 65.0), clf.update(_open_palm()), now=0.58)
+    ctl.update((55.0, 65.0), clf.update(_with_pinch(12, 0.15)), now=0.65)
+    assert mouse.events.count(("click", Button.right, 1)) == 1

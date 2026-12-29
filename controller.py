@@ -33,6 +33,7 @@ class ControllerConfig:
     double_click_s: float = 0.40
     scroll_gain: float = 0.08
     scroll_deadzone_px: float = 2.0
+    scroll_exit_cooldown_s: float = 0.45
     pause_hold_s: float = 1.5
     enable_palm_pause: bool = True
     pre_pinch_ratio: float = 0.42
@@ -72,6 +73,8 @@ class HandMouseController:
 
         self._last_scroll_y: Optional[float] = None
         self._scroll_accum: float = 0.0
+        self._scroll_cooldown_until: float = 0.0
+        self._last_scroll_tick_time: float = -10.0
 
         self._palm_hold_start: Optional[float] = None
         self._palm_toggle_latched: bool = False
@@ -119,6 +122,8 @@ class HandMouseController:
         self._right_click_latched = False
         self._last_scroll_y = None
         self._scroll_accum = 0.0
+        self._scroll_cooldown_until = 0.0
+        self._last_scroll_tick_time = -10.0
 
     def on_hand_lost(self) -> None:
         """Called when no hand is detected; releases buttons and resets holds."""
@@ -180,26 +185,28 @@ class HandMouseController:
 
         if self.state == ControllerState.IDLE:
             # Pre-pinch damping: gently steady cursor as thumb nears index tip.
+            in_scroll_cooldown = now < self._scroll_cooldown_until
             damping = 1.0
             if (
-                self.config.pre_pinch_ratio > 0
+                not in_scroll_cooldown
+                and self.config.pre_pinch_ratio > 0
                 and reading.index_pinch_ratio < self.config.pre_pinch_ratio
                 and gesture == Gesture.MOVE
             ):
                 damping = self.config.pre_pinch_damping
             self._move_cursor(pos[0], pos[1], damping=damping)
 
-            if gesture == Gesture.INDEX_PINCH:
+            if gesture == Gesture.INDEX_PINCH and not in_scroll_cooldown:
                 self.state = ControllerState.PINCHED
                 self._pinch_start_time = now
                 self._pinch_start_pos = pos
                 self._set_cursor_target(pos, damping=0.0)
-            elif gesture == Gesture.MIDDLE_PINCH and not self._right_click_latched:
+            elif gesture == Gesture.MIDDLE_PINCH and not self._right_click_latched and not in_scroll_cooldown:
                 self.mouse.click(Button.right, 1)
                 self._right_click_latched = True
                 if self._on_click is not None:
                     self._on_click("right")
-                logger.debug("Right click at (%.0f, %.0f)", pos[0], pos[1])
+                logger.info("Right click at (%.0f, %.0f)", pos[0], pos[1])
             elif gesture == Gesture.SCROLL:
                 self.state = ControllerState.SCROLL
                 self._set_cursor_target(None, damping=1.0)
@@ -249,18 +256,12 @@ class HandMouseController:
             if gesture != Gesture.SCROLL:
                 self._last_scroll_y = None
                 self._scroll_accum = 0.0
+                # Only block clicks right after *actual* vertical scrolling occurred,
+                # so a stationary V-sign can still transition naturally into a right-click.
+                if (now - self._last_scroll_tick_time) < 0.6:
+                    self._scroll_cooldown_until = now + self.config.scroll_exit_cooldown_s
+                    self._right_click_latched = (gesture == Gesture.MIDDLE_PINCH)
                 self.state = ControllerState.IDLE
-                if gesture == Gesture.INDEX_PINCH:
-                    self.state = ControllerState.PINCHED
-                    self._pinch_start_time = now
-                    self._pinch_start_pos = pos
-                    self._set_cursor_target(pos, damping=0.0)
-                elif gesture == Gesture.MIDDLE_PINCH and not self._right_click_latched:
-                    self.mouse.click(Button.right, 1)
-                    self._right_click_latched = True
-                    if self._on_click is not None:
-                        self._on_click("right")
-                    logger.info("Right click at (%.0f, %.0f)", pos[0], pos[1])
             else:
                 if self._last_scroll_y is not None:
                     dy_px = (self._last_scroll_y - reading.scroll_y) * self.screen_height
@@ -269,6 +270,7 @@ class HandMouseController:
                         ticks = int(self._scroll_accum)
                         if ticks != 0:
                             self.mouse.scroll(0, ticks)
+                            self._last_scroll_tick_time = now
                             self._scroll_accum -= ticks
                 self._last_scroll_y = reading.scroll_y
 

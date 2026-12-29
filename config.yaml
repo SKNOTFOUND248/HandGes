@@ -58,8 +58,9 @@ gestures:
   drag_hold_s: 0.45         # Prevents relaxed clicks turning into drags
   drag_move_px: 35.0        # Ignores small hand twitch during a click
   scroll_gain: 0.08
-  scroll_deadzone_px: 2.0
-  enable_palm_pause: true   # Set false to pause only with hotkey / tray icon
+  scroll_deadzone_px: 5.0      # Filters hand tremor during scroll / right-click
+  scroll_exit_cooldown_s: 0.45 # Blocks accidental right/left clicks right after scrolling
+  enable_palm_pause: true      # Set false to pause only with hotkey / tray icon
   pause_hold_s: 1.5
 
 controller:

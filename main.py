@@ -191,6 +191,7 @@ class HandGesApp:
                 double_click_s=float(ges_cfg.get("double_click_s", 0.40)),
                 scroll_gain=float(ges_cfg.get("scroll_gain", 0.08)),
                 scroll_deadzone_px=float(ges_cfg.get("scroll_deadzone_px", 2.0)),
+                scroll_exit_cooldown_s=float(ges_cfg.get("scroll_exit_cooldown_s", 0.45)),
                 pause_hold_s=float(ges_cfg.get("pause_hold_s", 1.5)),
                 enable_palm_pause=bool(ges_cfg.get("enable_palm_pause", True)),
                 pre_pinch_ratio=float(ges_cfg.get("pre_pinch_ratio", 0.42)),
