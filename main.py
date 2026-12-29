@@ -26,6 +26,8 @@ from camera import CameraStream
 from controller import ControllerConfig, HandMouseController
 from filters import CursorInterpolator, OneEuroFilter2D
 from gestures import GestureClassifier, GestureConfig
+from hud import CursorHud
+from magnet import MagnetConfig, MagneticTargetSnapper
 from mapping import ControlBox, ScreenMapper
 from tracker import HandTracker, draw_landmarks
 
@@ -102,6 +104,8 @@ class HandGesApp:
         flt_cfg = self.cfg.get("filter", {})
         ges_cfg = self.cfg.get("gestures", {})
         ctl_cfg = self.cfg.get("controller", {})
+        mag_cfg = self.cfg.get("magnet", {})
+        hud_cfg = self.cfg.get("hud", {})
 
         self.active_fps = max(1, int(cam_cfg.get("fps", 30)))
         self.idle_fps = max(1, int(cam_cfg.get("idle_fps", 15)))
@@ -112,8 +116,22 @@ class HandGesApp:
 
         self.cursor_hz = max(0, int(flt_cfg.get("cursor_hz", 90)))
         self.interpolator = CursorInterpolator(
-            response_hz=float(flt_cfg.get("response_hz", 28.0))
+            response_hz=float(flt_cfg.get("response_hz", 28.0)),
+            prediction_s=float(flt_cfg.get("prediction_s", 0.018)),
+            max_lead_px=float(flt_cfg.get("max_lead_px", 18.0)),
         )
+        self.magnet = MagneticTargetSnapper(
+            MagnetConfig(
+                enabled=bool(mag_cfg.get("enabled", True)),
+                strength=float(mag_cfg.get("strength", 0.42)),
+                radius_px=float(mag_cfg.get("radius_px", 34.0)),
+                poll_hz=float(mag_cfg.get("poll_hz", 12.0)),
+            )
+        )
+        self.hud = CursorHud(enabled=bool(hud_cfg.get("enabled", True)))
+        self._last_snapped = False
+        self._last_pinch_progress = 0.0
+        self._last_hud_pos: tuple[float, float] = (0.0, 0.0)
         self._cursor_thread: Optional[threading.Thread] = None
         self._cursor_needs_snap: bool = True
 
@@ -147,6 +165,7 @@ class HandGesApp:
             cursor_landmark=int(map_cfg.get("cursor_landmark", 5)),
             anchor_mode=str(map_cfg.get("anchor_mode", "palm_centroid")),
             sensitivity=float(map_cfg.get("sensitivity", 1.0)),
+            accel_strength=float(map_cfg.get("accel_strength", 0.45)),
             max_jump_norm=float(map_cfg.get("max_jump_norm", 0.22)),
         )
         self.cursor_filter = OneEuroFilter2D(
@@ -179,6 +198,7 @@ class HandGesApp:
             ),
             screen_height=self.mapper.bounds.height,
             direct_move=(self.cursor_hz <= 0),
+            on_click=self.hud.flash,
         )
 
         atexit.register(self.controller.release_all)
@@ -217,12 +237,23 @@ class HandGesApp:
                         pos = target
                     else:
                         pos = self.interpolator.step(target, dt=dt, damping_scale=damping)
+
                     px = (int(round(pos[0])), int(round(pos[1])))
                     if px != last_sent:
                         self.controller.apply_interpolated_cursor(pos[0], pos[1])
                         last_sent = px
+                    self._last_hud_pos = pos
             else:
                 last_sent = None
+
+            self.hud.update(
+                visible=(target is not None or self.controller.state.value == "SCROLL") and not self.controller.paused,
+                x=self._last_hud_pos[0],
+                y=self._last_hud_pos[1],
+                pinch_progress=self._last_pinch_progress,
+                state="PAUSED" if self.controller.paused else self.controller.state.value,
+                snapped=self._last_snapped,
+            )
 
             elapsed = time.monotonic() - now
             wait_s = interval - elapsed
@@ -282,6 +313,8 @@ class HandGesApp:
 
         try:
             self.camera.start()
+            self.magnet.start()
+            self.hud.start()
             if self.cursor_hz > 0:
                 self._cursor_thread = threading.Thread(
                     target=self._cursor_loop,
@@ -342,6 +375,10 @@ class HandGesApp:
                             self.cursor_filter.reset()
                             self.classifier.reset()
                             self.mapper.reset_anchor()
+                            self.magnet.set_query_pos(None)
+                            self.hud.hide()
+                            self._last_snapped = False
+                            self._last_pinch_progress = 0.0
                             self._cursor_needs_snap = True
                             hand_was_absent = True
                     if self.debug:
@@ -357,7 +394,31 @@ class HandGesApp:
                     raw_x, raw_y = self.mapper.map_landmarks(detection.landmarks)
                     smooth_pos = self.cursor_filter.filter(raw_x, raw_y, dt=dt)
                     reading = self.classifier.update(detection.landmarks)
-                    self.controller.update(smooth_pos, reading, now)
+
+                    # Compute pre-pinch HUD progress (0.0 -> 1.0 as thumb closes in)
+                    pre_r = self.controller.config.pre_pinch_ratio
+                    start_r = self.classifier.config.pinch_start_ratio
+                    if pre_r > start_r and reading.index_pinch_ratio < pre_r:
+                        self._last_pinch_progress = max(
+                            0.0,
+                            min(1.0, (pre_r - reading.index_pinch_ratio) / (pre_r - start_r)),
+                        )
+                    else:
+                        self._last_pinch_progress = 0.0
+
+                    # Gently magnetize toward clickable Windows UI controls when IDLE
+                    snapped = False
+                    eff_pos = smooth_pos
+                    if self.controller.state.value == "IDLE" and not self.controller.paused:
+                        self.magnet.set_query_pos(smooth_pos)
+                        boost = 1.4 if self._last_pinch_progress > 0.1 else 1.0
+                        eff_pos, snapped = self.magnet.snap(smooth_pos, strength_boost=boost)
+                    else:
+                        self.magnet.set_query_pos(None)
+                    self._last_snapped = snapped
+                    self._last_hud_pos = eff_pos
+
+                    self.controller.update(eff_pos, reading, now)
 
                     if self.controller.paused != was_paused:
                         was_paused = self.controller.paused
@@ -365,7 +426,7 @@ class HandGesApp:
                             self._tray.refresh()
 
                     if self.debug:
-                        self._render_debug(pkt.frame, detection, reading, smooth_pos, measured_fps)
+                        self._render_debug(pkt.frame, detection, reading, eff_pos, measured_fps)
 
                 if self.debug:
                     key = cv2.waitKey(1) & 0xFF
@@ -376,6 +437,8 @@ class HandGesApp:
             logger.exception("Unhandled error in vision loop")
         finally:
             self.controller.release_all()
+            self.hud.stop()
+            self.magnet.stop()
             if self._cursor_thread is not None:
                 self._cursor_thread.join(timeout=1.0)
                 self._cursor_thread = None

@@ -10,7 +10,7 @@ import math
 import threading
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
+from typing import Callable, Optional
 
 from pynput.mouse import Button, Controller as MouseController
 
@@ -48,11 +48,13 @@ class HandMouseController:
         screen_height: int = 1080,
         mouse: Optional[MouseController] = None,
         direct_move: bool = True,
+        on_click: Optional[Callable[[str], None]] = None,
     ) -> None:
         self.config = config or ControllerConfig()
         self.screen_height = max(1, int(screen_height))
         self.mouse = mouse if mouse is not None else MouseController()
         self.direct_move = direct_move
+        self._on_click = on_click
 
         self.state: ControllerState = ControllerState.IDLE
         self.paused: bool = False
@@ -195,6 +197,8 @@ class HandMouseController:
             elif gesture == Gesture.MIDDLE_PINCH and not self._right_click_latched:
                 self.mouse.click(Button.right, 1)
                 self._right_click_latched = True
+                if self._on_click is not None:
+                    self._on_click("right")
                 logger.debug("Right click at (%.0f, %.0f)", pos[0], pos[1])
             elif gesture == Gesture.SCROLL:
                 self.state = ControllerState.SCROLL
@@ -211,6 +215,8 @@ class HandMouseController:
                 cx, cy = self._pinch_start_pos
                 self.mouse.position = (int(round(cx)), int(round(cy)))
                 self.mouse.click(Button.left, 1)
+                if self._on_click is not None:
+                    self._on_click("left")
                 is_double = (now - self._last_click_time) <= self.config.double_click_s
                 self._last_click_time = now
                 logger.info(
@@ -252,6 +258,8 @@ class HandMouseController:
                 elif gesture == Gesture.MIDDLE_PINCH and not self._right_click_latched:
                     self.mouse.click(Button.right, 1)
                     self._right_click_latched = True
+                    if self._on_click is not None:
+                        self._on_click("right")
                     logger.info("Right click at (%.0f, %.0f)", pos[0], pos[1])
             else:
                 if self._last_scroll_y is not None:

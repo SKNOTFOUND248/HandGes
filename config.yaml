@@ -29,6 +29,7 @@ mapping:
   #   1.0 = default, > 1.0 = more sensitive (less hand movement),
   #   < 1.0 = less sensitive (more hand movement, higher precision).
   sensitivity: 1.0
+  accel_strength: 0.45        # Trackpad curve: 0.0=linear, 0.45=fine center + easy corners
   anchor_mode: palm_centroid  # palm_centroid (steadiest) | landmark
   cursor_landmark: 5          # Used when anchor_mode is 'landmark'
   max_jump_norm: 0.22         # Rejects single-frame blur teleport glitches
@@ -41,6 +42,8 @@ filter:
   deadzone_px: 1.8     # Suppresses micro-jitter when holding still to click
   cursor_hz: 90        # Decoupled OS cursor interpolation rate (0 = disabled)
   response_hz: 28.0    # Smoothness of interpolation chase
+  prediction_s: 0.018  # Clamped velocity lead (18 ms) to mask webcam USB lag
+  max_lead_px: 18.0    # Caps prediction to prevent overshoot
 
 gestures:
   pinch_start_ratio: 0.30     # Tuned from real hand calibration
@@ -63,3 +66,12 @@ controller:
   pause_hotkey: "<ctrl>+<alt>+p"
   quit_hotkey: "<ctrl>+<alt>+q" # Cleanly exits HandGes from anywhere
   hand_loss_grace_s: 0.18       # Ignore 1-4 dropped blur frames before resetting
+
+magnet:
+  enabled: true        # Gently snaps cursor to clickable buttons/tabs/links
+  strength: 0.42       # 0..1 pull strength (stronger during pre-pinch)
+  radius_px: 34.0      # Snap distance around interactive UI target center
+  poll_hz: 12.0        # Background UI Automation probe rate
+
+hud:
+  enabled: true        # Click-through Vision Pro-style feedback ring around cursor

@@ -54,7 +54,9 @@ Most DIY hand-tracking mouse scripts feel jittery, laggy, and unreliable on ever
 | GPU Acceleration | **LiteRT WebGPU Delegate** | Hardware-accelerated inference with automatic XNNPACK CPU fallback |
 | Video Capture | **OpenCV (`cv2`)** | Threaded DirectShow capture, `MJPG`, mirroring, conditional gamma, debug overlay |
 | Math & Arrays | **NumPy** | Landmark arrays, normalization, and low-light LUT preprocessing |
-| Cursor Smoothing | **One Euro Filter + 90 Hz Interpolator** | Adaptive low-pass smoothing, micro-jitter deadzone, high-FPS chase |
+| Cursor Smoothing | **One Euro + 90 Hz Predicted Chase** | Adaptive smoothing, micro-jitter deadzone, clamped 18 ms velocity lead |
+| Target Assist | **Windows UI Automation (`comtypes`)** | Async magnetic snapping to clickable buttons, tabs, links, checkboxes |
+| Visual Feedback | **Click-Through HUD (`tkinter` + Win32)** | Minimal Vision Pro-style pinch arc, click pop, drag & snap ring |
 | OS Input & Hotkey | **`pynput`** | Mouse movement/clicks/scroll and global `<ctrl>+<alt>+p` pause hotkey |
 | System Tray | **`pystray` + Pillow** | Background tray app using `assets/logo.png` with live active/paused badge |
 | Config & Tests | **PyYAML + `pytest`** | Clean YAML tuning (`yaml.safe_load`) and deterministic unit tests |
@@ -182,12 +184,16 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 | `camera.low_light_threshold` | `75.0` | Triggers mild gamma boost only when frames are dim |
 | `tracker.delegate` | `auto` | `auto` (WebGPU → CPU fallback), `gpu`, or `cpu` |
 | `mapping.sensitivity` | `1.0` | `> 1.0` = less hand movement; `< 1.0` = finer precision |
+| `mapping.accel_strength` | `0.45` | Trackpad acceleration curve (`0.0` = linear) |
 | `mapping.anchor_mode` | `palm_centroid` | `palm_centroid` (steadiest) or `landmark` |
 | `mapping.max_jump_norm` | `0.22` | Rejects single-frame blur teleport glitches |
 | `mapping.monitor` | `primary` | `primary`, `virtual` (all monitors), or 0-based index |
 | `filter.min_cutoff` / `beta` | `0.4` / `0.015` | One Euro smoothing (lower `min_cutoff` = steadier) |
 | `filter.deadzone_px` | `1.8` | Locks cursor against tiny stationary jitter |
 | `filter.cursor_hz` | `90` | Decoupled OS cursor update rate (`0` disables) |
+| `filter.prediction_s` | `0.018` | Clamped velocity lead (`18 ms`) masking webcam lag |
+| `magnet.enabled` / `strength` | `true` / `0.42` | Gentle magnetic snapping to clickable UI controls |
+| `hud.enabled` | `true` | Click-through Vision Pro-style cursor feedback ring |
 | `gestures.pinch_start_ratio` / `end_ratio` | `0.25` / `0.40` | Distance-independent pinch hysteresis band |
 | `gestures.pre_pinch_ratio` | `0.36` | Damps cursor speed as thumb approaches index tip |
 | `gestures.scroll_gain` | `0.08` | Vertical scroll speed multiplier |
