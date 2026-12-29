@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from mapping import ControlBox, ScreenBounds, ScreenMapper
@@ -46,3 +47,19 @@ def test_invalid_sensitivity_raises() -> None:
         ScreenMapper(sensitivity=0.0, dpi_aware=False)
     with pytest.raises(ValueError):
         ScreenMapper(sensitivity=-1.5, dpi_aware=False)
+
+
+def test_palm_centroid_averages_jitter_and_rejects_spike() -> None:
+    m = ScreenMapper(anchor_mode="palm_centroid", max_jump_norm=0.20, dpi_aware=False)
+    lms = np.full((21, 3), 0.5, dtype=np.float32)
+    # Single noisy landmark shifts by +0.10, centroid moves far less (0.30 weight)
+    lms[5] = [0.60, 0.50, 0.0]
+    ax, ay = m.extract_anchor(lms)
+    assert ax == pytest.approx(0.53, abs=1e-4)
+    assert ay == pytest.approx(0.50, abs=1e-4)
+
+    # Single-frame blur teleport spike is rejected
+    spike = np.full((21, 3), 0.90, dtype=np.float32)
+    sx, sy = m.extract_anchor(spike)
+    assert sx == pytest.approx(0.53, abs=1e-4)
+    assert sy == pytest.approx(0.50, abs=1e-4)

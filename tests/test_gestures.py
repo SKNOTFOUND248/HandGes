@@ -201,3 +201,40 @@ def test_controller_open_palm_toggles_pause() -> None:
     ctl.update((0.0, 0.0), palm, now=3.00)
     ctl.update((0.0, 0.0), palm, now=4.05)
     assert not ctl.paused
+
+
+def test_controller_pre_pinch_damping_and_disabled_palm_pause() -> None:
+    mouse = _FakeMouse()
+    ctl = HandMouseController(
+        ControllerConfig(
+            enable_palm_pause=False,
+            pre_pinch_ratio=0.36,
+            pre_pinch_damping=0.25,
+            pause_hold_s=0.5,
+        ),
+        mouse=mouse,
+        direct_move=False,
+    )
+    clf = GestureClassifier(GestureConfig(confirm_frames=1))
+
+    # Open palm never pauses when disabled
+    palm = clf.update(_open_palm())
+    ctl.update((100.0, 100.0), palm, now=0.0)
+    ctl.update((100.0, 100.0), palm, now=2.0)
+    assert not ctl.paused
+
+    # Pre-pinch approaching index tip applies damping
+    from gestures import GestureReading
+    approaching = GestureReading(
+        gesture=Gesture.MOVE,
+        raw_gesture=Gesture.MOVE,
+        palm_size=0.2,
+        index_pinch_ratio=0.30,
+        middle_pinch_ratio=0.80,
+        scroll_y=0.3,
+        fingers_up=(True, True, True, False, False),
+    )
+    ctl.update((120.0, 130.0), approaching, now=2.1)
+    target, damping = ctl.get_cursor_target()
+    assert target == (120.0, 130.0)
+    assert damping == pytest.approx(0.25)

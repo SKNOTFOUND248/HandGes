@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from filters import OneEuroFilter, OneEuroFilter2D
+from filters import CursorInterpolator, OneEuroFilter, OneEuroFilter2D
 
 
 def test_first_sample_passthrough() -> None:
@@ -84,3 +84,35 @@ def test_invalid_parameters_raise() -> None:
         OneEuroFilter(beta=-0.1)
     with pytest.raises(ValueError):
         OneEuroFilter2D().filter(1.0, 2.0)
+    with pytest.raises(ValueError):
+        OneEuroFilter2D(deadzone_px=-1.0)
+    with pytest.raises(ValueError):
+        CursorInterpolator(response_hz=0.0)
+
+
+def test_deadzone_locks_stationary_micro_jitter() -> None:
+    f2 = OneEuroFilter2D(min_cutoff=1.0, beta=0.0, deadzone_px=3.0)
+    assert f2.filter(100.0, 100.0, dt=0.033) == pytest.approx((100.0, 100.0))
+    # Tiny jitter below deadzone stays locked at (100, 100)
+    assert f2.filter(101.2, 99.4, dt=0.033) == pytest.approx((100.0, 100.0))
+    # Large real move breaks out smoothly
+    x, y = f2.filter(200.0, 100.0, dt=0.033)
+    assert x > 100.0
+
+
+def test_cursor_interpolator_converges_and_respects_damping() -> None:
+    interp = CursorInterpolator(response_hz=20.0)
+    assert interp.step((0.0, 0.0), dt=1 / 90) == pytest.approx((0.0, 0.0))
+
+    fast = CursorInterpolator(response_hz=20.0)
+    fast.reset((0.0, 0.0))
+    slow = CursorInterpolator(response_hz=20.0)
+    slow.reset((0.0, 0.0))
+
+    fx, _ = fast.step((100.0, 0.0), dt=1 / 90, damping_scale=1.0)
+    sx, _ = slow.step((100.0, 0.0), dt=1 / 90, damping_scale=0.25)
+    assert 0.0 < sx < fx < 100.0
+
+    for _ in range(60):
+        pos = fast.step((100.0, 0.0), dt=1 / 90)
+    assert pos[0] == pytest.approx(100.0, abs=0.05)
