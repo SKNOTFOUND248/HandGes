@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/Acceleration-WebGPU_%2F_CPU-10B981" alt="WebGPU / CPU" />
     <img src="https://img.shields.io/badge/OpenCV-5.x-5C3EE8?logo=opencv&logoColor=white" alt="OpenCV" />
     <img src="https://img.shields.io/badge/NumPy-2.x-013243?logo=numpy&logoColor=white" alt="NumPy" />
-    <img src="https://img.shields.io/badge/Tests-38_passing-22C55E?logo=pytest&logoColor=white" alt="Tests passing" />
+    <img src="https://img.shields.io/badge/Tests-39_passing-22C55E?logo=pytest&logoColor=white" alt="Tests passing" />
     <img src="https://img.shields.io/badge/Privacy-100%25_Local-0F766E" alt="100% Local Privacy" />
   </p>
 
@@ -230,7 +230,7 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Current suite (**38 unit tests**) covers:
+Current suite (**39 unit tests**) covers:
 - One Euro 1D/2D filtering, jitter attenuation, non-positive `dt`, reset, micro-jitter deadzone
 - `CursorInterpolator` convergence, damping scale, clamped velocity prediction & reversal damping
 - `ScreenMapper` control box, sensitivity scaling, nonlinear acceleration curve, weighted palm centroid, outlier spike rejection

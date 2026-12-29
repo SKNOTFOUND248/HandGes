@@ -162,7 +162,10 @@ class _FakeMouse:
 
 def test_controller_quick_pinch_clicks_without_cursor_drift() -> None:
     mouse = _FakeMouse()
-    ctl = HandMouseController(ControllerConfig(drag_hold_s=0.35, drag_move_px=12.0), mouse=mouse)
+    ctl = HandMouseController(
+        ControllerConfig(drag_hold_s=0.55, drag_move_px=45.0, click_settle_s=0.0, click_hold_s=0.03),
+        mouse=mouse,
+    )
     clf = GestureClassifier(GestureConfig(confirm_frames=1))
 
     # Move cursor to (100, 100)
@@ -175,19 +178,36 @@ def test_controller_quick_pinch_clicks_without_cursor_drift() -> None:
     assert mouse.position == (100, 100)
     assert ctl.state == ControllerState.PINCHED
 
-    # Release quickly -> left click
+    # Release quickly -> real press + release left click at frozen pos
     ctl.update((104.0, 103.0), clf.update(_open_palm()), now=1.20)
+    assert ctl.state == ControllerState.IDLE
+    assert mouse.events == [("press", Button.left), ("release", Button.left)]
+
+
+def test_controller_steady_long_pinch_still_clicks_instead_of_dragging() -> None:
+    mouse = _FakeMouse()
+    ctl = HandMouseController(
+        ControllerConfig(drag_hold_s=0.55, drag_min_move_px=15.0, drag_move_px=45.0, click_settle_s=0.0, click_hold_s=0.0),
+        mouse=mouse,
+    )
+    clf = GestureClassifier(GestureConfig(confirm_frames=1))
+
+    # Hold steady on a taskbar icon for 0.8 s with only 4 px tremor -> MUST click, NOT drag!
+    ctl.update((1300.0, 1050.0), clf.update(_with_pinch(8, 0.15)), now=0.0)
+    ctl.update((1304.0, 1050.0), clf.update(_with_pinch(8, 0.15)), now=0.80)
+    assert ctl.state == ControllerState.PINCHED
+    ctl.update((1304.0, 1050.0), clf.update(_open_palm()), now=0.85)
     assert ctl.state == ControllerState.IDLE
     assert ("click", Button.left, 1) in mouse.events
 
 
 def test_controller_drag_and_hand_loss_releases_button() -> None:
     mouse = _FakeMouse()
-    ctl = HandMouseController(ControllerConfig(drag_hold_s=0.35), mouse=mouse)
+    ctl = HandMouseController(ControllerConfig(drag_hold_s=0.35, drag_min_move_px=15.0), mouse=mouse)
     clf = GestureClassifier(GestureConfig(confirm_frames=1))
 
     ctl.update((50.0, 50.0), clf.update(_with_pinch(8, 0.15)), now=0.0)
-    ctl.update((50.0, 50.0), clf.update(_with_pinch(8, 0.15)), now=0.40)
+    ctl.update((75.0, 50.0), clf.update(_with_pinch(8, 0.15)), now=0.40)
     assert ctl.state == ControllerState.DRAG
     assert ("press", Button.left) in mouse.events
 
@@ -268,7 +288,7 @@ def test_controller_pre_pinch_damping_and_disabled_palm_pause() -> None:
 def test_controller_small_twitch_still_left_clicks_at_frozen_pos() -> None:
     mouse = _FakeMouse()
     ctl = HandMouseController(
-        ControllerConfig(drag_hold_s=0.45, drag_move_px=35.0),
+        ControllerConfig(drag_hold_s=0.55, drag_move_px=45.0, click_settle_s=0.0, click_hold_s=0.0),
         mouse=mouse,
         direct_move=False,
     )

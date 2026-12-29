@@ -55,8 +55,11 @@ gestures:
   confirm_frames: 3           # Posture debounce (SCROLL / OPEN_PALM)
   pinch_confirm_frames: 2     # Fast click onset; release is immediate (1 frame)
   double_click_s: 0.40
-  drag_hold_s: 0.45         # Prevents relaxed clicks turning into drags
-  drag_move_px: 35.0        # Ignores small hand twitch during a click
+  drag_hold_s: 0.55            # Steady pinch only drags if cursor also moves
+  drag_min_move_px: 15.0       # Prevents steady taskbar clicks turning into drags
+  drag_move_px: 45.0           # Fast-drag threshold
+  click_settle_s: 0.015        # Hover settle before click (Win11 taskbar fix)
+  click_hold_s: 0.030          # Physical-mouse press/release duration
   scroll_gain: 0.08
   scroll_deadzone_px: 5.0      # Filters hand tremor during scroll / right-click
   scroll_exit_cooldown_s: 0.45 # Blocks accidental right/left clicks right after scrolling

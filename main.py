@@ -187,8 +187,11 @@ class HandGesApp:
         bounds = self.mapper.bounds
         self.controller = HandMouseController(
             config=ControllerConfig(
-                drag_hold_s=float(ges_cfg.get("drag_hold_s", 0.45)),
-                drag_move_px=float(ges_cfg.get("drag_move_px", 35.0)),
+                drag_hold_s=float(ges_cfg.get("drag_hold_s", 0.55)),
+                drag_min_move_px=float(ges_cfg.get("drag_min_move_px", 15.0)),
+                drag_move_px=float(ges_cfg.get("drag_move_px", 45.0)),
+                click_settle_s=float(ges_cfg.get("click_settle_s", 0.015)),
+                click_hold_s=float(ges_cfg.get("click_hold_s", 0.030)),
                 double_click_s=float(ges_cfg.get("double_click_s", 0.40)),
                 scroll_gain=float(ges_cfg.get("scroll_gain", 0.08)),
                 scroll_deadzone_px=float(ges_cfg.get("scroll_deadzone_px", 5.0)),

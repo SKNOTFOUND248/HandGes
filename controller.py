@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import math
 import threading
+import time
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
@@ -30,8 +31,11 @@ class ControllerState(str, Enum):
 
 @dataclass(frozen=True)
 class ControllerConfig:
-    drag_hold_s: float = 0.45
-    drag_move_px: float = 35.0
+    drag_hold_s: float = 0.55
+    drag_min_move_px: float = 15.0    # Held pinch only drags if cursor actually moves
+    drag_move_px: float = 45.0        # Fast-drag distance threshold
+    click_settle_s: float = 0.015     # Hover settle before DOWN (helps Win11 taskbar)
+    click_hold_s: float = 0.030       # Real-mouse DOWN->UP duration
     double_click_s: float = 0.40
     scroll_gain: float = 0.08
     scroll_deadzone_px: float = 2.0
@@ -313,19 +317,28 @@ class HandMouseController:
             self._set_cursor_target(self._pinch_start_pos, damping=0.0)
             if gesture != Gesture.INDEX_PINCH:
                 # Explicitly snap cursor right before clicking so the 90 Hz ticker
-                # can never race a click onto a stale position.
+                # can never race a click onto a stale position. Use a real-mouse
+                # DOWN -> hold -> UP sequence so Windows 11 taskbar/UI reliably fires.
                 cx, cy = self._pinch_start_pos
                 self.mouse.position = (int(round(cx)), int(round(cy)))
-                self.mouse.click(Button.left, 1)
+                if self.config.click_hold_s > 0.0:
+                    if self.config.click_settle_s > 0.0:
+                        time.sleep(self.config.click_settle_s)
+                    self.mouse.press(Button.left)
+                    time.sleep(self.config.click_hold_s)
+                    self.mouse.release(Button.left)
+                else:
+                    self.mouse.click(Button.left, 1)
                 if self._on_click is not None:
                     self._on_click("left")
                 is_double = (now - self._last_click_time) <= self.config.double_click_s
                 self._last_click_time = now
                 logger.info(
-                    "%s click at (%.0f, %.0f)",
+                    "%s click at (%.0f, %.0f) (held=%.2fs)",
                     "Double" if is_double else "Left",
                     cx,
                     cy,
+                    now - self._pinch_start_time,
                 )
                 self.state = ControllerState.IDLE
             else:
@@ -334,7 +347,13 @@ class HandMouseController:
                     pos[0] - self._pinch_start_pos[0],
                     pos[1] - self._pinch_start_pos[1],
                 )
-                if held >= self.config.drag_hold_s or moved >= self.config.drag_move_px:
+                # Never turn a steady, stationary pinch into a drag just because
+                # the user held carefully for ~0.5 s — require real movement too.
+                should_drag = (
+                    (held >= self.config.drag_hold_s and moved >= self.config.drag_min_move_px)
+                    or moved >= self.config.drag_move_px
+                )
+                if should_drag:
                     self._press_left()
                     self._move_cursor(pos[0], pos[1], damping=1.0)
                     self.state = ControllerState.DRAG
