@@ -1,0 +1,14 @@
+# Virtual environments & Python caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Runtime logs & local binaries
+logs/
+models/*.task
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db

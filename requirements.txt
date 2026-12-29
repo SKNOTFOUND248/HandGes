@@ -1,0 +1,10 @@
+# Python 3.11 recommended (Windows)
+# Note: mediapipe>=0.10.14 provides the Tasks API HandLandmarker.
+mediapipe>=0.10.14
+opencv-python>=4.9.0
+numpy>=1.26.0,<3.0
+pynput>=1.7.7
+pystray>=0.19.5
+pillow>=10.0.0
+PyYAML>=6.0
+pytest>=8.0
