@@ -1,0 +1,108 @@
+================================================================
+  HandGes — Hand-Gesture Mouse Controller (Usage Instructions)
+================================================================
+
+HOW TO START & STOP
+-------------------
+1. Background (no console window, system tray icon):
+   Double-click:  start_handges.bat
+
+   A green circle icon will appear in your Windows system tray
+   (bottom-right, near the clock; check the "^" overflow arrow).
+   - Right-click the tray icon for: Pause / Resume, Open Config, Quit.
+   - Double-click the tray icon to quickly Pause or Resume.
+   - Global hotkey: press Ctrl + Alt + P anywhere to Pause or Resume.
+
+2. Debug preview window (to see landmarks, box, and pinch ratios):
+   Quit the background app from the tray icon first, then run in PowerShell:
+     .\.venv\Scripts\python.exe main.py --debug
+   Press Q or Esc to close the debug window.
+
+3. Auto-start when Windows turns on:
+   - Press Win + R, type  shell:startup  and press Enter.
+   - Right-click start_handges.bat -> Copy, then inside the Startup folder
+     right-click -> Paste shortcut.
+   - HandGes will launch silently every time you log in to Windows.
+
+
+GESTURES
+--------
+Move cursor:
+  Move your hand in front of the camera. Cursor tracks your index
+  finger knuckle (landmark 5), so pinching won't make the cursor jump.
+
+Left click:
+  Quickly pinch thumb tip + index fingertip together, then release.
+
+Double-click:
+  Do two quick thumb + index pinches in a row.
+
+Drag and drop:
+  Pinch thumb tip + index fingertip together and HOLD for 0.35 seconds
+  (or move more than 12 pixels while pinched) to hold the left mouse
+  button down. Move your hand to drag, then release the pinch to drop.
+
+Right click:
+  Pinch thumb tip + middle fingertip together. It triggers once per pinch.
+
+Scroll (with your fingers):
+  Hold your INDEX and MIDDLE fingers UP (like a peace / V sign) and keep
+  your RING and PINKY fingers curled down.
+  - Move your hand UP to scroll UP.
+  - Move your hand DOWN to scroll DOWN.
+  - Lower those fingers or open your full hand to stop scrolling.
+  Note: Scrolling is already built in and enabled by default.
+  If scrolling feels too fast or too slow, edit scroll_gain in config.yaml.
+
+Pause / Resume:
+  Hold your OPEN PALM (all 5 fingers extended) steady for 1 second.
+  Hold it again for 1 second to resume.
+  (Or press Ctrl + Alt + P, or use the tray icon.)
+
+
+CONFIGURING SENSITIVITY & SETTINGS (config.yaml)
+------------------------------------------------
+Right-click the tray icon -> "Open Config" (or open config.yaml in any
+editor), save changes, and restart HandGes from the tray/start_handges.bat.
+
+Sensitivity (under "mapping:"):
+  sensitivity: 1.0
+  - Higher value (e.g. 1.5 or 2.0) = MORE sensitive
+    -> You need LESS hand movement to move/drag across the whole screen.
+  - Lower value (e.g. 0.6 or 0.8) = LESS sensitive
+    -> You need MORE hand movement (finer precision for small targets).
+  - Default is 1.0. You can see the active box resize live in --debug mode.
+
+Other useful settings:
+  mapping.x_min / x_max / y_min / y_max
+    The active region inside the camera view (0.0 to 1.0).
+  mapping.monitor
+    "primary" (default), "virtual" (all monitors), or monitor index (0, 1...).
+  filter.min_cutoff / beta
+    One Euro smoothing. Lower min_cutoff = steadier cursor when still;
+    higher beta = faster catch-up on quick movements.
+  gestures.pinch_start_ratio / pinch_end_ratio
+    Pinch start/release thresholds (default 0.25 / 0.40).
+  gestures.drag_hold_s / drag_move_px
+    How long to hold (0.35 s) or how far to move (12 px) before dragging.
+  gestures.scroll_gain
+    Scroll speed multiplier (default 0.08). Higher = faster scrolling.
+  gestures.scroll_deadzone_px
+    Ignore tiny vertical jitter while scrolling (default 2.0 px).
+  controller.pause_hotkey
+    Global keyboard shortcut (default "<ctrl>+<alt>+p").
+  camera.index / backend
+    Try index: 1 or backend: msmf if your webcam doesn't open on dshow.
+
+
+SAFETY & PRIVACY
+----------------
+- All camera processing happens locally in memory. Frames are never saved.
+- Mouse buttons are automatically released whenever your hand leaves view,
+  when you pause, or when the app exits/crashes.
+- Logs (status/errors only, never images) are stored in: logs\handges.log
+
+
+RUNNING UNIT TESTS
+------------------
+  .\.venv\Scripts\python.exe -m pytest -v
