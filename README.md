@@ -13,11 +13,12 @@
     <img src="https://img.shields.io/badge/Acceleration-WebGPU_%2F_CPU-10B981" alt="WebGPU / CPU" />
     <img src="https://img.shields.io/badge/OpenCV-5.x-5C3EE8?logo=opencv&logoColor=white" alt="OpenCV" />
     <img src="https://img.shields.io/badge/NumPy-2.x-013243?logo=numpy&logoColor=white" alt="NumPy" />
-    <img src="https://img.shields.io/badge/Tests-25_passing-22C55E?logo=pytest&logoColor=white" alt="Tests passing" />
+    <img src="https://img.shields.io/badge/Tests-35_passing-22C55E?logo=pytest&logoColor=white" alt="Tests passing" />
     <img src="https://img.shields.io/badge/Privacy-100%25_Local-0F766E" alt="100% Local Privacy" />
   </p>
 
   <p>
+    <a href="#key-features">Features</a> ·
     <a href="#quick-start">Quick Start</a> ·
     <a href="#gestures">Gestures</a> ·
     <a href="#architecture">Architecture</a> ·
@@ -27,6 +28,20 @@
     <a href="SECURITY.md">Security</a>
   </p>
 </div>
+
+---
+
+## Key Features
+
+- **⚡ WebGPU-Accelerated Tracking** — Explicitly uses MediaPipe Tasks `HandLandmarker` on GPU (`delegate: auto` with automatic CPU fallback) for `~3.6 ms/frame` inference.
+- **🧲 Magnetic UI Target Snapping** — Uses Windows UI Automation on an async background thread (`magnet.py`) to gently pull the cursor toward small clickable **buttons, tabs, links, checkboxes, and menu items** (boosted during pre-pinch, ignores large containers).
+- **🎯 Nonlinear Trackpad Acceleration Curve** — Symmetric center-anchored curve (`accel_strength: 0.45`) giving **~2× finer precision** in the middle of your screen while preserving effortless corner reach.
+- **🚀 Clamped Velocity Prediction** — Adds a bounded **`18 ms` velocity lead** (`prediction_s: 0.018`, zeroed on direction reversal) to mask webcam USB/shutter lag with no overshoot.
+- **🧈 90 Hz Decoupled Cursor Interpolation** — Moves the OS cursor at `90 Hz` between camera frames using critically-damped smoothing, **weighted rigid palm centroid**, **outlier jump rejection**, **One Euro filtering**, and a **1.8 px micro-jitter deadzone**.
+- **👌 Calibrated Click & Drag Stability** — Real-hand calibrated pinch thresholds (`0.30` / `0.44`), **fingertip separation guard** (rejects closed-fist false clicks), **foreshortening guard**, **1-frame deep clean tap**, **pre-pinch damping**, and cursor freeze during clicks.
+- **⌨️ Global Hotkeys & Tray Control** — `Ctrl + Alt + P` pauses/resumes, **`Ctrl + Alt + Q`** exits cleanly from anywhere, and the `pystray` tray icon uses `assets/logo.png` with live active/paused badge.
+- **💫 Optional Cursor Feedback Ring (`hud.py`)** — Click-through Vision Pro-style pinch arc, click flash, drag & snap ring. **Off by default** (`hud.enabled: false`) for maximum smoothness and zero compositor overhead — turn it on anytime in `config.yaml`.
+- **🔒 100% Local & Safe** — Zero network calls, zero saved frames, single-instance mutex, `0.18 s` blur grace window, and guaranteed `release_all()` on hand loss, pause, error, or exit.
 
 ---
 
@@ -211,12 +226,13 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Current suite (**25 unit tests**) covers:
+Current suite (**35 unit tests**) covers:
 - One Euro 1D/2D filtering, jitter attenuation, non-positive `dt`, reset, micro-jitter deadzone
-- `CursorInterpolator` convergence & damping scale
-- `ScreenMapper` control box, sensitivity scaling, weighted palm centroid, outlier spike rejection
-- Scale-invariant pinch ratio, hysteresis, debounce, closest-finger tie-break, scroll/open-palm classification
-- State-machine click freeze, drag hold/move, right-click latch, hand-loss button release, pre-pinch damping, palm pause toggle
+- `CursorInterpolator` convergence, damping scale, clamped velocity prediction & reversal damping
+- `ScreenMapper` control box, sensitivity scaling, nonlinear acceleration curve, weighted palm centroid, outlier spike rejection
+- Magnetic UI target pull math (`magnet.py`) & headless `CursorHud` state updates
+- Scale-invariant pinch ratio, hysteresis, debounce, deep 1-frame tap, closed-fist rejection, scroll/open-palm classification
+- State-machine click freeze & snap, twitch-safe drag thresholds, right-click latch, `SCROLL → PINCHED`, hand-loss button release, pre-pinch damping, palm pause toggle
 
 ---
 
@@ -229,15 +245,18 @@ handges/
 ├── tests/
 │   ├── test_filters.py
 │   ├── test_gestures.py
+│   ├── test_magnet.py
 │   └── test_mapping.py
 ├── camera.py          # Threaded latest-frame MJPG capture + low-light gamma guard
 ├── tracker.py         # MediaPipe Tasks HandLandmarker (WebGPU/CPU, VIDEO mode)
-├── mapping.py         # DPI-aware multi-monitor box, sensitivity, palm centroid
-├── filters.py         # One Euro 1D/2D filter, deadzone, 90 Hz CursorInterpolator
-├── gestures.py        # Palm-normalized gestures, hysteresis, frame debounce
+├── mapping.py         # DPI-aware box, sensitivity, accel curve, palm centroid
+├── filters.py         # One Euro 1D/2D, deadzone, 90 Hz predicted CursorInterpolator
+├── gestures.py        # Calibrated pinch, separation & foreshortening guards
 ├── controller.py      # State machine, pre-pinch damping, safe button release
+├── magnet.py          # Async Windows UI Automation magnetic target snapping
+├── hud.py             # Optional click-through cursor feedback ring (off by default)
 ├── tray.py            # pystray system tray icon (uses assets/logo.png)
-├── main.py            # Entry point, adaptive FPS, hotkey, single-instance lock
+├── main.py            # Entry point, adaptive FPS, Ctrl+Alt+P/Q, single-instance lock
 ├── config.yaml        # All tunable settings
 ├── start_handges.bat  # Silent Windows startup launcher (pythonw.exe)
 ├── instruction.txt    # Plain-text quick user guide
