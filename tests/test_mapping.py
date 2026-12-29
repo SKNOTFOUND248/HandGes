@@ -63,3 +63,24 @@ def test_palm_centroid_averages_jitter_and_rejects_spike() -> None:
     sx, sy = m.extract_anchor(spike)
     assert sx == pytest.approx(0.53, abs=1e-4)
     assert sy == pytest.approx(0.50, abs=1e-4)
+
+
+def test_acceleration_curve_finer_center_and_exact_corners() -> None:
+    m_lin = _make_mapper(sensitivity=1.0)
+    m_acc = ScreenMapper(
+        box=ControlBox(x_min=0.15, x_max=0.85, y_min=0.15, y_max=0.85),
+        sensitivity=1.0,
+        accel_strength=0.5,
+        dpi_aware=False,
+    )
+    m_acc.bounds = ScreenBounds(left=0, top=0, width=1001, height=501)
+
+    # Exact center and corners preserved
+    assert m_acc.map_point(0.50, 0.50) == pytest.approx((500.0, 250.0))
+    assert m_acc.map_point(0.15, 0.15) == pytest.approx((0.0, 0.0))
+    assert m_acc.map_point(0.85, 0.85) == pytest.approx((1000.0, 500.0))
+
+    # Near center (20% displacement): accel moves less -> finer precision!
+    lin_x, _ = m_lin.map_point(0.57, 0.50)
+    acc_x, _ = m_acc.map_point(0.57, 0.50)
+    assert abs(acc_x - 500.0) < abs(lin_x - 500.0)

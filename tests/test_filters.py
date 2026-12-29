@@ -116,3 +116,23 @@ def test_cursor_interpolator_converges_and_respects_damping() -> None:
     for _ in range(60):
         pos = fast.step((100.0, 0.0), dt=1 / 90)
     assert pos[0] == pytest.approx(100.0, abs=0.05)
+
+
+def test_cursor_interpolator_clamped_prediction_and_reversal() -> None:
+    base = CursorInterpolator(response_hz=28.0, prediction_s=0.0)
+    pred = CursorInterpolator(response_hz=28.0, prediction_s=0.02, max_lead_px=15.0)
+    base.reset((0.0, 0.0))
+    pred.reset((0.0, 0.0))
+
+    dt = 1.0 / 90.0
+    for i in range(1, 8):
+        tx = float(i * 20)
+        bx, _ = base.step((tx, 0.0), dt=dt)
+        px, _ = pred.step((tx, 0.0), dt=dt)
+    # Predicted chase stays ahead during steady sweep without exploding
+    assert px > bx
+    assert px - (7 * 20) <= 15.5
+
+    # On reversal, velocity lead drops sharply (no wild overshoot)
+    after_rev, _ = pred.step((100.0, 0.0), dt=dt)
+    assert after_rev < px
