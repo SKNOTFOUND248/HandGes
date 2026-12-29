@@ -29,10 +29,10 @@ class Gesture(str, Enum):
 
 @dataclass(frozen=True)
 class GestureConfig:
-    pinch_start_ratio: float = 0.30
-    pinch_end_ratio: float = 0.44
+    pinch_start_ratio: float = 0.25
+    pinch_end_ratio: float = 0.32
     pinch_min_separation: float = 0.18
-    deep_pinch_ratio: float = 0.22
+    deep_pinch_ratio: float = 0.18
     confirm_frames: int = 3
     pinch_confirm_frames: int = 2
     finger_extend_margin: float = 1.12

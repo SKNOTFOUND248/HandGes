@@ -176,10 +176,10 @@ class HandGesApp:
         )
         self.classifier = GestureClassifier(
             GestureConfig(
-                pinch_start_ratio=float(ges_cfg.get("pinch_start_ratio", 0.30)),
-                pinch_end_ratio=float(ges_cfg.get("pinch_end_ratio", 0.44)),
+                pinch_start_ratio=float(ges_cfg.get("pinch_start_ratio", 0.25)),
+                pinch_end_ratio=float(ges_cfg.get("pinch_end_ratio", 0.32)),
                 pinch_min_separation=float(ges_cfg.get("pinch_min_separation", 0.18)),
-                deep_pinch_ratio=float(ges_cfg.get("deep_pinch_ratio", 0.22)),
+                deep_pinch_ratio=float(ges_cfg.get("deep_pinch_ratio", 0.18)),
                 confirm_frames=int(ges_cfg.get("confirm_frames", 3)),
                 pinch_confirm_frames=int(ges_cfg.get("pinch_confirm_frames", 2)),
             )
@@ -206,7 +206,7 @@ class HandGesApp:
                 swipe_min_speed=float(ges_cfg.get("swipe_min_speed", 0.65)),
                 swipe_window_s=float(ges_cfg.get("swipe_window_s", 0.28)),
                 swipe_cooldown_s=float(ges_cfg.get("swipe_cooldown_s", 0.65)),
-                pre_pinch_ratio=float(ges_cfg.get("pre_pinch_ratio", 0.42)),
+                pre_pinch_ratio=float(ges_cfg.get("pre_pinch_ratio", 0.36)),
                 pre_pinch_damping=float(ges_cfg.get("pre_pinch_damping", 0.25)),
             ),
             screen_height=bounds.height,

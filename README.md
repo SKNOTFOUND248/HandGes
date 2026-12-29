@@ -38,7 +38,7 @@
 - **🎯 Nonlinear Trackpad Acceleration Curve** — Symmetric center-anchored curve (`accel_strength: 0.45`) giving **~2× finer precision** in the middle of your screen while preserving effortless corner reach.
 - **🚀 Clamped Velocity Prediction** — Adds a bounded **`18 ms` velocity lead** (`prediction_s: 0.018`, zeroed on direction reversal) to mask webcam USB/shutter lag with no overshoot.
 - **🧈 90 Hz Decoupled Cursor Interpolation** — Moves the OS cursor at `90 Hz` between camera frames using critically-damped smoothing, **weighted rigid palm centroid**, **outlier jump rejection**, **One Euro filtering**, and a **1.8 px micro-jitter deadzone**.
-- **👌 Calibrated Click & Drag Stability** — Real-hand calibrated pinch thresholds (`0.30` / `0.44`), **fingertip separation guard** (rejects closed-fist false clicks), **foreshortening guard**, **1-frame deep clean tap**, **pre-pinch damping**, and cursor freeze during clicks.
+- **👌 Calibrated Click & Drag Stability** — Real-hand calibrated pinch thresholds (`0.25` / `0.32`), **fingertip separation guard** (rejects closed-fist false clicks), **foreshortening guard**, **1-frame deep clean tap**, **pre-pinch damping**, and cursor freeze during clicks.
 - **⌨️ Global Hotkeys & Tray Control** — `Ctrl + Alt + P` pauses/resumes, **`Ctrl + Alt + Q`** exits cleanly from anywhere, and the `pystray` tray icon uses `assets/logo.png` with live active/paused badge.
 - **💫 Optional Cursor Feedback Ring (`hud.py`)** — Click-through Vision Pro-style pinch arc, click flash, drag & snap ring. **Off by default** (`hud.enabled: false`) for maximum smoothness and zero compositor overhead — turn it on anytime in `config.yaml`.
 - **🔒 100% Local & Safe** — Zero network calls, zero saved frames, single-instance mutex, `0.18 s` blur grace window, and guaranteed `release_all()` on hand loss, pause, error, or exit.
@@ -211,7 +211,7 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 | `filter.prediction_s` | `0.018` | Clamped velocity lead (`18 ms`) masking webcam lag |
 | `magnet.enabled` / `strength` | `true` / `0.42` | Gentle magnetic snapping to clickable UI controls |
 | `hud.enabled` | `false` | Optional click-through cursor feedback ring (off by default) |
-| `gestures.pinch_start_ratio` / `end_ratio` | `0.25` / `0.40` | Distance-independent pinch hysteresis band |
+| `gestures.pinch_start_ratio` / `end_ratio` | `0.25` / `0.32` | Distance-independent pinch hysteresis band |
 | `gestures.pre_pinch_ratio` | `0.36` | Damps cursor speed as thumb approaches index tip |
 | `gestures.scroll_gain` | `0.08` | Vertical scroll speed multiplier |
 | `gestures.enable_palm_pause` | `true` | Set `false` to pause only with hotkey / tray |

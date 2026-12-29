@@ -50,7 +50,7 @@ class ControllerConfig:
     swipe_min_speed: float = 0.65     # Frame heights per second
     swipe_window_s: float = 0.28      # Max lookback window for a flick
     swipe_cooldown_s: float = 0.65    # Ignores return stroke after firing
-    pre_pinch_ratio: float = 0.42
+    pre_pinch_ratio: float = 0.36
     pre_pinch_damping: float = 0.25
 
 

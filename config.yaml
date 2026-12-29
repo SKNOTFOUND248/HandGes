@@ -46,11 +46,11 @@ filter:
   max_lead_px: 18.0    # Caps prediction to prevent overshoot
 
 gestures:
-  pinch_start_ratio: 0.30     # Tuned from real hand calibration
-  pinch_end_ratio: 0.44       # Hysteresis release threshold
+  pinch_start_ratio: 0.25     # Calibrated from compare.mp4 (pinch hits 0.12-0.23)
+  pinch_end_ratio: 0.32       # Releases cleanly on natural open bounce (0.33-0.42)
   pinch_min_separation: 0.18  # Rejects closed-fist / overlapping false clicks
-  deep_pinch_ratio: 0.22      # 1-frame fast trigger for very clean pinches
-  pre_pinch_ratio: 0.42       # Damps cursor speed as thumb approaches index tip
+  deep_pinch_ratio: 0.18      # 1-frame fast trigger for very clean index taps
+  pre_pinch_ratio: 0.36       # Damps cursor speed as thumb approaches index tip
   pre_pinch_damping: 0.25
   confirm_frames: 3           # Posture debounce (SCROLL / OPEN_PALM)
   pinch_confirm_frames: 2     # Fast click onset; release is immediate (1 frame)
