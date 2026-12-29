@@ -178,11 +178,14 @@ class ScreenMapper:
         cursor_landmark: int = 5,
         anchor_mode: str = "palm_centroid",
         sensitivity: float = 1.0,
+        accel_strength: float = 0.0,
         max_jump_norm: float = 0.22,
         dpi_aware: bool = True,
     ) -> None:
         if sensitivity <= 0:
             raise ValueError(f"sensitivity must be positive, got {sensitivity!r}.")
+        if accel_strength < 0:
+            raise ValueError(f"accel_strength must be non-negative, got {accel_strength!r}.")
         if anchor_mode not in ("palm_centroid", "landmark"):
             raise ValueError(f"Unknown anchor_mode {anchor_mode!r}. Use 'palm_centroid' or 'landmark'.")
         if dpi_aware:
@@ -192,12 +195,13 @@ class ScreenMapper:
         self.cursor_landmark = cursor_landmark
         self.anchor_mode = anchor_mode
         self.sensitivity = float(sensitivity)
+        self.accel_strength = float(accel_strength)
         self.max_jump_norm = float(max_jump_norm)
         self._last_norm_anchor: Optional[tuple[float, float]] = None
         self._rejected_jumps: int = 0
         self.bounds = get_screen_bounds(monitor)
         logger.info(
-            "ScreenMapper ready: monitor=%r bounds=%s box=(%.2f..%.2f, %.2f..%.2f) sens=%.2f anchor=%s",
+            "ScreenMapper ready: monitor=%r bounds=%s box=(%.2f..%.2f, %.2f..%.2f) sens=%.2f accel=%.2f anchor=%s",
             monitor,
             self.bounds,
             self.box.x_min,
@@ -205,6 +209,7 @@ class ScreenMapper:
             self.box.y_min,
             self.box.y_max,
             self.sensitivity,
+            self.accel_strength,
             self.anchor_mode,
         )
 
@@ -250,14 +255,24 @@ class ScreenMapper:
         half_h = (self.box.y_max - self.box.y_min) * 0.5 / self.sensitivity
         return (cx - half_w, cx + half_w, cy - half_h, cy + half_h)
 
+    def _apply_accel_curve(self, offset_from_center: float) -> float:
+        """Apply a symmetric power curve in [-1, 1] for fine center precision & easy corner reach."""
+        d = clamp(offset_from_center, -1.0, 1.0)
+        if self.accel_strength <= 0.0:
+            return d
+        exponent = 1.0 + self.accel_strength
+        return math.copysign(abs(d) ** exponent, d)
+
     def map_point(self, x_norm: float, y_norm: float) -> tuple[float, float]:
         """Map a normalized camera point [0..1] to screen pixel floats."""
         cx = (self.box.x_min + self.box.x_max) * 0.5
         cy = (self.box.y_min + self.box.y_max) * 0.5
-        span_x = self.box.x_max - self.box.x_min
-        span_y = self.box.y_max - self.box.y_min
-        u = clamp(0.5 + (x_norm - cx) / span_x * self.sensitivity, 0.0, 1.0)
-        v = clamp(0.5 + (y_norm - cy) / span_y * self.sensitivity, 0.0, 1.0)
+        half_x = (self.box.x_max - self.box.x_min) * 0.5
+        half_y = (self.box.y_max - self.box.y_min) * 0.5
+        dx = self._apply_accel_curve((x_norm - cx) / half_x * self.sensitivity)
+        dy = self._apply_accel_curve((y_norm - cy) / half_y * self.sensitivity)
+        u = 0.5 + 0.5 * dx
+        v = 0.5 + 0.5 * dy
         screen_x = self.bounds.left + u * (self.bounds.width - 1)
         screen_y = self.bounds.top + v * (self.bounds.height - 1)
         return (screen_x, screen_y)
