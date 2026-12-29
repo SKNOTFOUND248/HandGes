@@ -74,4 +74,4 @@ magnet:
   poll_hz: 12.0        # Background UI Automation probe rate
 
 hud:
-  enabled: true        # Click-through Vision Pro-style feedback ring around cursor
+  enabled: false       # Optional click-through ring around cursor (disabled by default for max FPS)

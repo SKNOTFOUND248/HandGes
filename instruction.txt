@@ -97,6 +97,14 @@ GPU & smoothness settings:
   filter.min_cutoff / beta / deadzone_px / cursor_hz
     Tuned One Euro smoothing (0.4 / 0.015), 1.8 px micro-jitter deadzone,
     and 90 Hz cursor interpolation for silky motion between webcam frames.
+  hud.enabled
+    Optional floating ring around the cursor (default: false for max FPS).
+  magnet.enabled
+    Gentle magnetic snapping to clickable buttons/tabs (default: true).
+  mapping.accel_strength
+    Trackpad curve (default: 0.45; set 0.0 for linear movement).
+  filter.prediction_s
+    Clamped velocity lead to mask webcam lag (default: 0.018 s).
   controller.hand_loss_grace_s
     Ignores brief blurred frame drops (0.18 s) before resetting/releasing.
 

@@ -128,7 +128,7 @@ class HandGesApp:
                 poll_hz=float(mag_cfg.get("poll_hz", 12.0)),
             )
         )
-        self.hud = CursorHud(enabled=bool(hud_cfg.get("enabled", True)))
+        self.hud = CursorHud(enabled=bool(hud_cfg.get("enabled", False)))
         self._last_snapped = False
         self._last_pinch_progress = 0.0
         self._last_hud_pos: tuple[float, float] = (0.0, 0.0)

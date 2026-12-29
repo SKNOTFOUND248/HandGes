@@ -193,7 +193,7 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 | `filter.cursor_hz` | `90` | Decoupled OS cursor update rate (`0` disables) |
 | `filter.prediction_s` | `0.018` | Clamped velocity lead (`18 ms`) masking webcam lag |
 | `magnet.enabled` / `strength` | `true` / `0.42` | Gentle magnetic snapping to clickable UI controls |
-| `hud.enabled` | `true` | Click-through Vision Pro-style cursor feedback ring |
+| `hud.enabled` | `false` | Optional click-through cursor feedback ring (off by default) |
 | `gestures.pinch_start_ratio` / `end_ratio` | `0.25` / `0.40` | Distance-independent pinch hysteresis band |
 | `gestures.pre_pinch_ratio` | `0.36` | Damps cursor speed as thumb approaches index tip |
 | `gestures.scroll_gain` | `0.08` | Vertical scroll speed multiplier |
