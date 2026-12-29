@@ -1,17 +1,80 @@
-# HandGes
+<div align="center">
+  <img src="assets/logo.png" width="140" alt="HandGes Logo" />
 
-A lightweight, local-only **Windows hand-gesture mouse controller** built with Python 3.11, MediaPipe Tasks `HandLandmarker` (WebGPU/CPU), OpenCV, NumPy, `pynput`, and `pystray`.
+  <h1>HandGes</h1>
 
-No model training, no cloud calls, no saved video — frames are processed strictly in memory and turn your webcam into a smooth, low-latency mouse controller running quietly in your system tray.
+  <p><strong>Smooth, local-only Windows hand-gesture mouse controller.</strong><br/>
+  No training. No cloud. No saved video. Just your webcam, MediaPipe Tasks (WebGPU/CPU), and a silky 90 Hz cursor.</p>
 
-## Highlights
+  <p>
+    <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11" />
+    <img src="https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white" alt="Windows" />
+    <img src="https://img.shields.io/badge/MediaPipe-Tasks_API-0097A7?logo=google&logoColor=white" alt="MediaPipe Tasks" />
+    <img src="https://img.shields.io/badge/Acceleration-WebGPU_%2F_CPU-10B981" alt="WebGPU / CPU" />
+    <img src="https://img.shields.io/badge/OpenCV-5.x-5C3EE8?logo=opencv&logoColor=white" alt="OpenCV" />
+    <img src="https://img.shields.io/badge/NumPy-2.x-013243?logo=numpy&logoColor=white" alt="NumPy" />
+    <img src="https://img.shields.io/badge/Tests-25_passing-22C55E?logo=pytest&logoColor=white" alt="Tests passing" />
+    <img src="https://img.shields.io/badge/Privacy-100%25_Local-0F766E" alt="100% Local Privacy" />
+  </p>
 
-- **GPU-accelerated tracking** — Automatically uses **WebGPU** via MediaPipe Tasks (`delegate: auto`) with seamless CPU fallback.
-- **Smooth cursor feel** — Combines a **weighted rigid palm centroid** (immune to finger pinching), **outlier jump rejection**, a tuned **One Euro filter**, a **1.8 px micro-jitter deadzone**, **pre-pinch damping**, and a decoupled **90 Hz cursor interpolation thread**.
-- **Higher webcam FPS** — Requests **`MJPG`** capture by default (often jumping from ~15 FPS to ~25+ FPS on laptop webcams) with conditional low-light gamma boost only when frames are dim.
-- **Safe & lightweight** — Tracks one hand, shows no preview window unless `--debug` is passed, uses a `0.18 s` blur grace window without hard-resetting on single dropped frames, enforces a single-instance mutex, and always releases held mouse buttons on hand loss, pause, or crash.
-- **DPI-aware & multi-monitor** — Supports `primary`, `virtual` desktop, or specific monitor indices, plus configurable **`sensitivity`**.
-- **Background tray app** — Silent `pythonw.exe` launcher (`start_handges.bat`), dynamic green/gray tray icon, global hotkey (`Ctrl+Alt+P`), and rotating diagnostics log (`logs/handges.log`).
+  <p>
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#gestures">Gestures</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#configuration">Configuration</a> ·
+    <a href="#benchmarks">Benchmarks</a> ·
+    <a href="CONTRIBUTING.md">Contributing</a> ·
+    <a href="SECURITY.md">Security</a>
+  </p>
+</div>
+
+---
+
+## Why HandGes?
+
+Most DIY hand-tracking mouse scripts feel jittery, laggy, and unreliable on everyday laptop webcams. HandGes fixes those root causes in software:
+
+| Problem in typical scripts | How HandGes solves it |
+|---|---|
+| Cursor shakes from single-landmark noise | **Weighted rigid palm centroid** (`0, 5, 9, 13, 17`) + **outlier jump gate** |
+| Low-light / YUY2 capture throttles at ~15 FPS | Requests **`MJPG`** capture + conditional **gamma boost** only when frames are dim |
+| CPU inference steals headroom & feels sluggish | Explicit **WebGPU GPU delegate** (`auto` with seamless CPU fallback) |
+| Staircase cursor motion at webcam rate | Decoupled **90 Hz critically-damped interpolation thread** |
+| Pinching nudges the cursor off small buttons | **Pre-pinch damping** + **palm-normalized hysteresis** + cursor freeze on click |
+| Single blurred frame resets tracking | **`0.18 s` blur grace window** + **`15 FPS` idle scan** for instant wake-up |
+| Stuck mouse button on crash or hand loss | `release_all()` enforced on hand loss, pause, signal, `atexit`, and `finally` |
+
+---
+
+## Tech Stack & Frameworks
+
+| Layer | Technology | Role |
+|---|---|---|
+| Hand Tracking | **MediaPipe Tasks (`HandLandmarker`)** | 21-point hand landmarks in `VIDEO` mode (not legacy `mp.solutions`) |
+| GPU Acceleration | **LiteRT WebGPU Delegate** | Hardware-accelerated inference with automatic XNNPACK CPU fallback |
+| Video Capture | **OpenCV (`cv2`)** | Threaded DirectShow capture, `MJPG`, mirroring, conditional gamma, debug overlay |
+| Math & Arrays | **NumPy** | Landmark arrays, normalization, and low-light LUT preprocessing |
+| Cursor Smoothing | **One Euro Filter + 90 Hz Interpolator** | Adaptive low-pass smoothing, micro-jitter deadzone, high-FPS chase |
+| OS Input & Hotkey | **`pynput`** | Mouse movement/clicks/scroll and global `<ctrl>+<alt>+p` pause hotkey |
+| System Tray | **`pystray` + Pillow** | Background tray app using `assets/logo.png` with live active/paused badge |
+| Config & Tests | **PyYAML + `pytest`** | Clean YAML tuning (`yaml.safe_load`) and deterministic unit tests |
+
+---
+
+## Benchmarks
+
+Measured on a Windows laptop with an **NVIDIA GeForce RTX 3050 Laptop GPU** and built-in `640×480` webcam:
+
+| Metric | Default / CPU | HandGes Upgrade | Improvement |
+|---|---|---|---|
+| MediaPipe inference latency | `9.22 ms/frame` (`CPU` / XNNPACK) | **`3.59 ms/frame`** (`WebGPU`) | **2.6× faster** (~279 max FPS) |
+| Webcam capture rate | `15.5 FPS` (default YUY2) | **`24.8 FPS`** (`MJPG`) | **+60% more real frames** |
+| Idle wake-up worst-case delay | `200 ms` (`5 FPS`) | **`≤ 67 ms`** (`15 FPS`) | **3× faster wake-up** |
+| Cursor update rate | `15.5 Hz` (tied to camera) | **`90 Hz`** (decoupled ticker) | **5.8× smoother updates** |
+
+*(MediaPipe's `DEFAULT` delegate silently stayed on CPU at `9.91 ms/frame` in testing — HandGes explicitly requests `Delegate.GPU` when `delegate: auto`.)*
+
+---
 
 ## Architecture
 
@@ -24,45 +87,49 @@ flowchart LR
     Flt --> Ctl["controller.py<br/>state machine + pre-pinch"]
     Ges --> Ctl
     Ctl --> Interp["90 Hz Cursor Loop<br/>critically-damped chase"]
-    Interp --> OS["Windows Mouse"]
+    Interp --> OS["Windows Mouse Events"]
     Tray["tray.py + Ctrl+Alt+P"] -.-> Ctl
 ```
+
+---
 
 ## Gestures
 
 | Gesture | Action |
 |---|---|
-| Move hand | Move cursor (smoothed palm centroid) |
-| Thumb + index pinch, quick release | Left click (twice for double-click) |
+| Move hand | Move cursor (smoothed rigid palm centroid) |
+| Thumb + index pinch, quick release | Left click (twice rapidly for double-click) |
 | Thumb + index pinch & hold (`0.35 s` or `12 px`) | Drag and drop |
-| Thumb + middle pinch | Right click (latched, one click per pinch) |
-| Index + middle fingers up, move vertically | Scroll up / down |
-| Open palm held `1.5 s` | Pause or resume *(configurable)* |
-| `Ctrl+Alt+P` or tray icon | Global pause / resume |
+| Thumb + middle pinch | Right click (latched — one click per pinch) |
+| Index + middle fingers up, move vertically | Scroll up / down (keep ring & pinky curled) |
+| Open palm held `1.5 s` | Pause or resume *(optional)* |
+| `Ctrl + Alt + P` or tray icon | Global pause / resume |
 
-## Quick Start (Windows)
+---
 
-### 1. Clone & create a Python 3.11 environment
+## Quick Start
+
+### 1. Clone & set up Python 3.11
 
 Using [`uv`](https://docs.astral.sh/uv/) (recommended):
 
 ```powershell
-git clone <your-repo-url>
+git clone https://github.com/<your-username>/handges.git
 cd handges
 uv venv --python 3.11 .venv
 uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 ```
 
-Or with standard `python`:
+Or with standard Python:
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 ```
 
-### 2. Download the MediaPipe HandLandmarker model
+### 2. Download the MediaPipe model
 
-The model binary (`~7.8 MB`) is excluded from Git. Download it into `models/`:
+The model binary (`~7.8 MB`) is intentionally excluded from Git:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path models | Out-Null
@@ -73,79 +140,124 @@ Invoke-WebRequest `
 
 ### 3. Run
 
-- **Background mode (tray icon, no console):** double-click `start_handges.bat`
-- **Debug preview mode** (shows landmarks, active box, delegate, FPS, and pinch ratios):
+- **Background tray mode (recommended):** double-click [`start_handges.bat`](start_handges.bat)
+  - No console window (`pythonw.exe`).
+  - HandGes logo appears in the system tray (green dot = Active, grayscale + gray dot = Paused).
+  - Right-click for **Pause / Resume**, **Open Config**, or **Quit**.
+- **Debug preview mode** (landmarks, resized control box, delegate, live FPS, pinch ratios):
   ```powershell
   .\.venv\Scripts\python.exe main.py --debug
   ```
-  Press `Q` or `Esc` to quit.
+  Press `Q` or `Esc` to exit.
 
-For a plain-text end-user cheat sheet, see [`instruction.txt`](instruction.txt).
+For a short offline cheat sheet, see [`instruction.txt`](instruction.txt).
 
-## Auto-Start at Windows Login
+---
 
-1. Press `Win+R`, enter `shell:startup`, and press Enter.
-2. Create a shortcut to `start_handges.bat` inside that Startup folder.
+## Auto-Start on Windows Login
 
-Alternatively, add `start_handges.bat` in **Task Scheduler** with trigger **At log on** (do not install it as a Windows Service, because services cannot control the interactive desktop cursor).
+1. Press `Win + R`, type `shell:startup`, and press Enter.
+2. Create a **shortcut** to `start_handges.bat` inside the Startup folder.
 
-## Configuration (`config.yaml`)
+*(Alternatively, schedule `start_handges.bat` in **Task Scheduler** triggered **At log on**. Do not register it as a Windows Service — services are isolated from the interactive desktop and cannot control your mouse.)*
 
-Right-click the tray icon → **Open Config**, edit, save, and restart HandGes.
+---
 
-| Key | Default | Notes |
+## Configuration
+
+Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and restart HandGes:
+
+| Key | Default | Purpose |
 |---|---|---|
 | `camera.fourcc` | `MJPG` | Unlocks higher FPS on most laptop webcams |
-| `camera.idle_fps` | `15` | Keeps wake-up fast (`≤67 ms`) when hand leaves |
+| `camera.idle_fps` | `15` | Keeps wake-up fast (`≤ 67 ms`) when hand leaves |
+| `camera.low_light_threshold` | `75.0` | Triggers mild gamma boost only when frames are dim |
 | `tracker.delegate` | `auto` | `auto` (WebGPU → CPU fallback), `gpu`, or `cpu` |
 | `mapping.sensitivity` | `1.0` | `> 1.0` = less hand movement; `< 1.0` = finer precision |
 | `mapping.anchor_mode` | `palm_centroid` | `palm_centroid` (steadiest) or `landmark` |
-| `mapping.monitor` | `primary` | `primary`, `virtual`, or 0-based monitor index |
+| `mapping.max_jump_norm` | `0.22` | Rejects single-frame blur teleport glitches |
+| `mapping.monitor` | `primary` | `primary`, `virtual` (all monitors), or 0-based index |
 | `filter.min_cutoff` / `beta` | `0.4` / `0.015` | One Euro smoothing (lower `min_cutoff` = steadier) |
-| `filter.deadzone_px` | `1.8` | Suppresses stationary micro-jitter |
+| `filter.deadzone_px` | `1.8` | Locks cursor against tiny stationary jitter |
 | `filter.cursor_hz` | `90` | Decoupled OS cursor update rate (`0` disables) |
-| `gestures.pinch_start_ratio` / `end_ratio` | `0.25` / `0.40` | Palm-normalized pinch hysteresis thresholds |
+| `gestures.pinch_start_ratio` / `end_ratio` | `0.25` / `0.40` | Distance-independent pinch hysteresis band |
 | `gestures.pre_pinch_ratio` | `0.36` | Damps cursor speed as thumb approaches index tip |
 | `gestures.scroll_gain` | `0.08` | Vertical scroll speed multiplier |
-| `gestures.enable_palm_pause` | `true` | Set `false` to pause only via hotkey / tray |
+| `gestures.enable_palm_pause` | `true` | Set `false` to pause only with hotkey / tray |
 | `gestures.pause_hold_s` | `1.5` | Hold duration for open-palm pause/resume |
 | `controller.pause_hotkey` | `<ctrl>+<alt>+p` | Global pause/resume shortcut |
 | `controller.hand_loss_grace_s` | `0.18` | Ignores brief blur drops before resetting |
 
-## Running Tests
+---
+
+## Testing
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Unit tests cover the One Euro filter, micro-jitter deadzone, 90 Hz cursor interpolator, screen mapping & sensitivity scaling, palm-centroid anchor & outlier jump gate, palm-normalized pinch hysteresis, debounce, scroll/open-palm classification, pre-pinch damping, and button-release safety.
+Current suite (**25 unit tests**) covers:
+- One Euro 1D/2D filtering, jitter attenuation, non-positive `dt`, reset, micro-jitter deadzone
+- `CursorInterpolator` convergence & damping scale
+- `ScreenMapper` control box, sensitivity scaling, weighted palm centroid, outlier spike rejection
+- Scale-invariant pinch ratio, hysteresis, debounce, closest-finger tie-break, scroll/open-palm classification
+- State-machine click freeze, drag hold/move, right-click latch, hand-loss button release, pre-pinch damping, palm pause toggle
+
+---
 
 ## Project Structure
 
 ```text
 handges/
+├── assets/
+│   └── logo.png       # Application logo (README & system tray icon)
+├── tests/
+│   ├── test_filters.py
+│   ├── test_gestures.py
+│   └── test_mapping.py
 ├── camera.py          # Threaded latest-frame MJPG capture + low-light gamma guard
 ├── tracker.py         # MediaPipe Tasks HandLandmarker (WebGPU/CPU, VIDEO mode)
-├── mapping.py         # DPI-aware multi-monitor control box, sensitivity, palm centroid
+├── mapping.py         # DPI-aware multi-monitor box, sensitivity, palm centroid
 ├── filters.py         # One Euro 1D/2D filter, deadzone, 90 Hz CursorInterpolator
 ├── gestures.py        # Palm-normalized gestures, hysteresis, frame debounce
 ├── controller.py      # State machine, pre-pinch damping, safe button release
-├── tray.py            # pystray system tray icon and menu
-├── main.py            # Entry point, adaptive FPS, hotkey, single-instance lock, --debug
-├── config.yaml        # All tunable parameters
+├── tray.py            # pystray system tray icon (uses assets/logo.png)
+├── main.py            # Entry point, adaptive FPS, hotkey, single-instance lock
+├── config.yaml        # All tunable settings
 ├── start_handges.bat  # Silent Windows startup launcher (pythonw.exe)
-├── instruction.txt    # Offline quick-reference usage guide
-├── requirements.txt   # Python dependencies
-└── tests/             # pytest unit tests (filters, mapping, gestures, controller)
+├── instruction.txt    # Plain-text quick user guide
+├── CONTRIBUTING.md    # Contribution workflow & design invariants
+├── SECURITY.md        # Security model & reproducible verification proofs
+└── requirements.txt   # Python dependencies
 ```
+
+---
+
+## Privacy & Security
+
+- **100% local processing:** No network imports, telemetry, or cloud APIs.
+- **No frame storage:** Webcam frames live only in RAM and are never written to disk.
+- **Safe input handling:** Held mouse buttons are guaranteed to release on hand loss, pause, exit, or crash.
+- **Verifiable claims:** See [`SECURITY.md`](SECURITY.md) for exact static audit commands and line-by-line proofs.
+
+---
 
 ## Troubleshooting
 
-- **Webcam won't open or is sluggish:** Try `camera.index: 1` or `camera.backend: msmf` in `config.yaml`.
-- **WebGPU issues after a driver update:** Set `tracker.delegate: cpu` in `config.yaml`.
-- **Accidental pauses:** Set `gestures.enable_palm_pause: false` and use `Ctrl+Alt+P` or the tray icon.
-- **Diagnostics:** Check `logs/handges.log` (status and errors only — never images).
+- **Camera fails or lags:** Try `camera.index: 1` or `camera.backend: msmf` in `config.yaml`.
+- **WebGPU error after a GPU driver update:** Set `tracker.delegate: cpu` in `config.yaml`.
+- **Accidental pauses:** Set `gestures.enable_palm_pause: false` and use `Ctrl + Alt + P` or the tray icon.
+- **Logs:** Inspect `logs/handges.log` (status and errors only — never frames).
 
-## Privacy
+---
 
-All frames are processed locally in memory and immediately discarded. Nothing is recorded, saved to disk, or sent over the network.
+## Contributing
+
+Contributions are welcome! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a PR.
+
+## Roadmap
+
+- [ ] Optional audio/toast indicator when toggling pause
+- [ ] Configurable gesture bindings in `config.yaml`
+- [ ] One-click Windows installer / PyInstaller bundle
+- [ ] Auto-calibration wizard for lighting and hand distance
