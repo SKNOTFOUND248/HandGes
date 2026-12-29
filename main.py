@@ -24,7 +24,7 @@ from pynput import keyboard
 
 from camera import CameraStream
 from controller import ControllerConfig, HandMouseController
-from filters import OneEuroFilter2D
+from filters import CursorInterpolator, OneEuroFilter2D
 from gestures import GestureClassifier, GestureConfig
 from mapping import ControlBox, ScreenMapper
 from tracker import HandTracker, draw_landmarks
@@ -104,9 +104,17 @@ class HandGesApp:
         ctl_cfg = self.cfg.get("controller", {})
 
         self.active_fps = max(1, int(cam_cfg.get("fps", 30)))
-        self.idle_fps = max(1, int(cam_cfg.get("idle_fps", 5)))
+        self.idle_fps = max(1, int(cam_cfg.get("idle_fps", 15)))
         self.idle_timeout_s = float(cam_cfg.get("idle_timeout_s", 2.0))
+        self.hand_loss_grace_s = max(0.0, float(ctl_cfg.get("hand_loss_grace_s", 0.18)))
         self.pause_hotkey = str(ctl_cfg.get("pause_hotkey", "<ctrl>+<alt>+p"))
+
+        self.cursor_hz = max(0, int(flt_cfg.get("cursor_hz", 90)))
+        self.interpolator = CursorInterpolator(
+            response_hz=float(flt_cfg.get("response_hz", 28.0))
+        )
+        self._cursor_thread: Optional[threading.Thread] = None
+        self._cursor_needs_snap: bool = True
 
         self.camera = CameraStream(
             index=int(cam_cfg.get("index", 0)),
@@ -115,6 +123,9 @@ class HandGesApp:
             fps=self.active_fps,
             mirror=bool(cam_cfg.get("mirror", True)),
             backend=str(cam_cfg.get("backend", "dshow")),
+            fourcc=str(cam_cfg.get("fourcc", "MJPG")),
+            low_light_threshold=float(cam_cfg.get("low_light_threshold", 75.0)),
+            low_light_gamma=float(cam_cfg.get("low_light_gamma", 1.45)),
         )
         self.tracker = HandTracker(
             model_path=_resolve_path(str(trk_cfg.get("model_path", "models/hand_landmarker.task"))),
@@ -122,6 +133,7 @@ class HandGesApp:
             min_hand_detection_confidence=float(trk_cfg.get("min_hand_detection_confidence", 0.5)),
             min_hand_presence_confidence=float(trk_cfg.get("min_hand_presence_confidence", 0.5)),
             min_tracking_confidence=float(trk_cfg.get("min_tracking_confidence", 0.5)),
+            delegate=str(trk_cfg.get("delegate", "auto")),
         )
         self.mapper = ScreenMapper(
             box=ControlBox(
@@ -132,12 +144,15 @@ class HandGesApp:
             ),
             monitor=map_cfg.get("monitor", "primary"),
             cursor_landmark=int(map_cfg.get("cursor_landmark", 5)),
+            anchor_mode=str(map_cfg.get("anchor_mode", "palm_centroid")),
             sensitivity=float(map_cfg.get("sensitivity", 1.0)),
+            max_jump_norm=float(map_cfg.get("max_jump_norm", 0.22)),
         )
         self.cursor_filter = OneEuroFilter2D(
-            min_cutoff=float(flt_cfg.get("min_cutoff", 1.0)),
-            beta=float(flt_cfg.get("beta", 0.007)),
+            min_cutoff=float(flt_cfg.get("min_cutoff", 0.4)),
+            beta=float(flt_cfg.get("beta", 0.015)),
             d_cutoff=float(flt_cfg.get("d_cutoff", 1.0)),
+            deadzone_px=float(flt_cfg.get("deadzone_px", 1.8)),
         )
         self.classifier = GestureClassifier(
             GestureConfig(
@@ -153,9 +168,13 @@ class HandGesApp:
                 double_click_s=float(ges_cfg.get("double_click_s", 0.40)),
                 scroll_gain=float(ges_cfg.get("scroll_gain", 0.08)),
                 scroll_deadzone_px=float(ges_cfg.get("scroll_deadzone_px", 2.0)),
-                pause_hold_s=float(ges_cfg.get("pause_hold_s", 1.0)),
+                pause_hold_s=float(ges_cfg.get("pause_hold_s", 1.5)),
+                enable_palm_pause=bool(ges_cfg.get("enable_palm_pause", True)),
+                pre_pinch_ratio=float(ges_cfg.get("pre_pinch_ratio", 0.36)),
+                pre_pinch_damping=float(ges_cfg.get("pre_pinch_damping", 0.25)),
             ),
             screen_height=self.mapper.bounds.height,
+            direct_move=(self.cursor_hz <= 0),
         )
 
         atexit.register(self.controller.release_all)
@@ -164,10 +183,47 @@ class HandGesApp:
         paused = self.controller.toggle_pause()
         self.cursor_filter.reset()
         self.classifier.reset()
+        self.mapper.reset_anchor()
+        self._cursor_needs_snap = True
         if paused:
             self.controller.release_all()
         if self._tray is not None:
             self._tray.refresh()
+
+    def _cursor_loop(self) -> None:
+        """High-frequency cursor interpolation loop decoupled from camera FPS."""
+        interval = 1.0 / max(1, self.cursor_hz)
+        last_tick = time.monotonic()
+        last_sent: Optional[tuple[int, int]] = None
+
+        while not self._stop_event.is_set():
+            now = time.monotonic()
+            dt = max(1e-4, min(0.05, now - last_tick))
+            last_tick = now
+
+            target, damping = self.controller.get_cursor_target()
+            if target is not None and not self.controller.paused:
+                if damping <= 0.0:
+                    # Frozen (e.g. during click) — do not drift cursor.
+                    self.interpolator.reset(target)
+                else:
+                    if self._cursor_needs_snap:
+                        self.interpolator.reset(target)
+                        self._cursor_needs_snap = False
+                        pos = target
+                    else:
+                        pos = self.interpolator.step(target, dt=dt, damping_scale=damping)
+                    px = (int(round(pos[0])), int(round(pos[1])))
+                    if px != last_sent:
+                        self.controller.apply_interpolated_cursor(pos[0], pos[1])
+                        last_sent = px
+            else:
+                last_sent = None
+
+            elapsed = time.monotonic() - now
+            wait_s = interval - elapsed
+            if wait_s > 0:
+                self._stop_event.wait(timeout=wait_s)
 
     def _start_hotkey(self) -> None:
         try:
@@ -196,13 +252,26 @@ class HandGesApp:
         last_hand_time = time.monotonic()
         last_process_time = 0.0
         was_paused = self.controller.paused
+        hand_was_absent = True
+        fps_t0 = time.monotonic()
+        fps_count = 0
+        measured_fps = 0.0
 
         try:
             self.camera.start()
+            if self.cursor_hz > 0:
+                self._cursor_thread = threading.Thread(
+                    target=self._cursor_loop,
+                    name="handges-cursor",
+                    daemon=True,
+                )
+                self._cursor_thread.start()
             logger.info(
-                "HandGes loop started (active=%d FPS, idle=%d FPS, debug=%s)",
+                "HandGes loop started (delegate=%s, active=%d FPS, idle=%d FPS, cursor=%d Hz, debug=%s)",
+                self.tracker.active_delegate,
                 self.active_fps,
                 self.idle_fps,
+                self.cursor_hz,
                 self.debug,
             )
 
@@ -234,16 +303,34 @@ class HandGesApp:
                 dt = max(1e-4, now - last_process_time) if last_process_time > 0 else (1.0 / self.active_fps)
                 last_process_time = now
 
+                fps_count += 1
+                if (now - fps_t0) >= 1.0:
+                    measured_fps = fps_count / (now - fps_t0)
+                    fps_count = 0
+                    fps_t0 = now
+
                 detection = self.tracker.detect(pkt.frame, pkt.timestamp_ms)
 
                 if detection is None:
-                    self.controller.on_hand_lost()
-                    self.cursor_filter.reset()
-                    self.classifier.reset()
+                    lost_for = now - last_hand_time
+                    if lost_for >= self.hand_loss_grace_s:
+                        if not hand_was_absent:
+                            self.controller.on_hand_lost()
+                            self.cursor_filter.reset()
+                            self.classifier.reset()
+                            self.mapper.reset_anchor()
+                            self._cursor_needs_snap = True
+                            hand_was_absent = True
                     if self.debug:
-                        self._render_debug(pkt.frame, None, None, None, target_fps)
+                        self._render_debug(pkt.frame, None, None, None, measured_fps)
                 else:
                     last_hand_time = now
+                    if hand_was_absent:
+                        # Clean wake-up: snap immediately to new hand anchor with zero jump lag.
+                        self.cursor_filter.reset()
+                        self.mapper.reset_anchor()
+                        self._cursor_needs_snap = True
+                        hand_was_absent = False
                     raw_x, raw_y = self.mapper.map_landmarks(detection.landmarks)
                     smooth_pos = self.cursor_filter.filter(raw_x, raw_y, dt=dt)
                     reading = self.classifier.update(detection.landmarks)
@@ -255,7 +342,7 @@ class HandGesApp:
                             self._tray.refresh()
 
                     if self.debug:
-                        self._render_debug(pkt.frame, detection, reading, smooth_pos, target_fps)
+                        self._render_debug(pkt.frame, detection, reading, smooth_pos, measured_fps)
 
                 if self.debug:
                     key = cv2.waitKey(1) & 0xFF
@@ -266,24 +353,32 @@ class HandGesApp:
             logger.exception("Unhandled error in vision loop")
         finally:
             self.controller.release_all()
+            if self._cursor_thread is not None:
+                self._cursor_thread.join(timeout=1.0)
+                self._cursor_thread = None
             self.camera.stop()
             self.tracker.close()
             if self.debug:
                 cv2.destroyAllWindows()
             logger.info("Vision loop exited cleanly.")
 
-    def _render_debug(self, frame, detection, reading, pos, target_fps: int) -> None:
+    def _render_debug(self, frame, detection, reading, pos, measured_fps: float) -> None:
         self.mapper.draw_control_box(frame)
         if detection is not None and reading is not None:
             draw_landmarks(frame, detection, highlight_index=self.mapper.cursor_landmark)
             status = (
+                f"{self.tracker.active_delegate} | "
                 f"{'PAUSED' if self.controller.paused else self.controller.state.value} | "
                 f"{reading.gesture.value} | idx:{reading.index_pinch_ratio:.2f} "
-                f"mid:{reading.middle_pinch_ratio:.2f} | sens:{self.mapper.sensitivity:.2f} | {target_fps}fps"
+                f"mid:{reading.middle_pinch_ratio:.2f} | sens:{self.mapper.sensitivity:.2f} | "
+                f"{measured_fps:.1f}fps"
             )
             color = (0, 200, 255) if self.controller.paused else (0, 255, 0)
         else:
-            status = f"{'PAUSED' if self.controller.paused else 'No hand'} | {target_fps}fps"
+            status = (
+                f"{self.tracker.active_delegate} | "
+                f"{'PAUSED' if self.controller.paused else 'No hand'} | {measured_fps:.1f}fps"
+            )
             color = (0, 180, 255)
 
         cv2.putText(
@@ -291,7 +386,7 @@ class HandGesApp:
             f"{status} (q/Esc quit)",
             (10, 26),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.55,
+            0.52,
             color,
             2,
             cv2.LINE_AA,

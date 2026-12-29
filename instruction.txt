@@ -55,9 +55,10 @@ Scroll (with your fingers):
   If scrolling feels too fast or too slow, edit scroll_gain in config.yaml.
 
 Pause / Resume:
-  Hold your OPEN PALM (all 5 fingers extended) steady for 1 second.
-  Hold it again for 1 second to resume.
-  (Or press Ctrl + Alt + P, or use the tray icon.)
+  Hold your OPEN PALM (all 5 fingers extended) steady for 1.5 seconds.
+  Hold it again for 1.5 seconds to resume.
+  (Or press Ctrl + Alt + P, or use the tray icon. To disable palm pause,
+  set gestures.enable_palm_pause: false in config.yaml.)
 
 
 CONFIGURING SENSITIVITY & SETTINGS (config.yaml)
@@ -72,6 +73,19 @@ Sensitivity (under "mapping:"):
   - Lower value (e.g. 0.6 or 0.8) = LESS sensitive
     -> You need MORE hand movement (finer precision for small targets).
   - Default is 1.0. You can see the active box resize live in --debug mode.
+
+GPU & smoothness settings:
+  tracker.delegate
+    "auto" (default) uses WebGPU on your NVIDIA GPU with CPU fallback.
+  camera.fourcc
+    "MJPG" (default) unlocks ~25 FPS on most laptop webcams vs ~15 FPS.
+  mapping.anchor_mode
+    "palm_centroid" (default) averages the 5 palm knuckles to halve jitter.
+  filter.min_cutoff / beta / deadzone_px / cursor_hz
+    Tuned One Euro smoothing (0.4 / 0.015), 1.8 px micro-jitter deadzone,
+    and 90 Hz cursor interpolation for silky motion between webcam frames.
+  controller.hand_loss_grace_s
+    Ignores brief blurred frame drops (0.18 s) before resetting/releasing.
 
 Other useful settings:
   mapping.x_min / x_max / y_min / y_max
