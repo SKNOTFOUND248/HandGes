@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import math
 import sys
 from ctypes import wintypes
 from dataclasses import dataclass
-from typing import Union
+from typing import Optional, Union
 
 import cv2
 import numpy as np
@@ -157,6 +158,16 @@ def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
 
 
+# Weighted rigid palm landmarks (immune to finger pinching; averages out jitter)
+PALM_ANCHOR_WEIGHTS: tuple[tuple[int, float], ...] = (
+    (0, 0.15),   # Wrist
+    (5, 0.30),   # Index MCP
+    (9, 0.25),   # Middle MCP
+    (13, 0.15),  # Ring MCP
+    (17, 0.15),  # Pinky MCP
+)
+
+
 class ScreenMapper:
     """Maps normalized hand coordinates inside a control box to screen pixels."""
 
@@ -165,20 +176,28 @@ class ScreenMapper:
         box: ControlBox | None = None,
         monitor: Union[str, int] = "primary",
         cursor_landmark: int = 5,
+        anchor_mode: str = "palm_centroid",
         sensitivity: float = 1.0,
+        max_jump_norm: float = 0.22,
         dpi_aware: bool = True,
     ) -> None:
         if sensitivity <= 0:
             raise ValueError(f"sensitivity must be positive, got {sensitivity!r}.")
+        if anchor_mode not in ("palm_centroid", "landmark"):
+            raise ValueError(f"Unknown anchor_mode {anchor_mode!r}. Use 'palm_centroid' or 'landmark'.")
         if dpi_aware:
             set_dpi_aware()
         self.box = box or ControlBox()
         self.monitor = monitor
         self.cursor_landmark = cursor_landmark
+        self.anchor_mode = anchor_mode
         self.sensitivity = float(sensitivity)
+        self.max_jump_norm = float(max_jump_norm)
+        self._last_norm_anchor: Optional[tuple[float, float]] = None
+        self._rejected_jumps: int = 0
         self.bounds = get_screen_bounds(monitor)
         logger.info(
-            "ScreenMapper ready: monitor=%r bounds=%s box=(%.2f..%.2f, %.2f..%.2f) sens=%.2f lm=%d",
+            "ScreenMapper ready: monitor=%r bounds=%s box=(%.2f..%.2f, %.2f..%.2f) sens=%.2f anchor=%s",
             monitor,
             self.bounds,
             self.box.x_min,
@@ -186,8 +205,38 @@ class ScreenMapper:
             self.box.y_min,
             self.box.y_max,
             self.sensitivity,
-            self.cursor_landmark,
+            self.anchor_mode,
         )
+
+    def reset_anchor(self) -> None:
+        self._last_norm_anchor = None
+        self._rejected_jumps = 0
+
+    def extract_anchor(self, landmarks: np.ndarray) -> tuple[float, float]:
+        """Extract normalized (x, y) anchor point using rigid palm centroid or single landmark."""
+        if self.anchor_mode == "palm_centroid":
+            total_w = 0.0
+            ax = 0.0
+            ay = 0.0
+            for idx, w in PALM_ANCHOR_WEIGHTS:
+                ax += float(landmarks[idx][0]) * w
+                ay += float(landmarks[idx][1]) * w
+                total_w += w
+            raw = (ax / total_w, ay / total_w)
+        else:
+            pt = landmarks[self.cursor_landmark]
+            raw = (float(pt[0]), float(pt[1]))
+
+        # Single-frame outlier gate: ignore impossible teleport spikes from blur glitches.
+        if self._last_norm_anchor is not None and self.max_jump_norm > 0:
+            dist = math.hypot(raw[0] - self._last_norm_anchor[0], raw[1] - self._last_norm_anchor[1])
+            if dist > self.max_jump_norm and self._rejected_jumps < 2:
+                self._rejected_jumps += 1
+                return self._last_norm_anchor
+
+        self._rejected_jumps = 0
+        self._last_norm_anchor = raw
+        return raw
 
     def refresh_bounds(self) -> ScreenBounds:
         self.bounds = get_screen_bounds(self.monitor)
@@ -214,9 +263,9 @@ class ScreenMapper:
         return (screen_x, screen_y)
 
     def map_landmarks(self, landmarks: np.ndarray) -> tuple[float, float]:
-        """Map the configured anchor landmark (default: index MCP, index 5)."""
-        pt = landmarks[self.cursor_landmark]
-        return self.map_point(float(pt[0]), float(pt[1]))
+        """Map the stabilized anchor point (rigid palm centroid by default)."""
+        ax, ay = self.extract_anchor(landmarks)
+        return self.map_point(ax, ay)
 
     def draw_control_box(self, frame: np.ndarray) -> np.ndarray:
         """Draw the effective (sensitivity-adjusted) control box onto a debug frame."""
