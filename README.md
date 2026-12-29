@@ -114,8 +114,8 @@ flowchart LR
 Using [`uv`](https://docs.astral.sh/uv/) (recommended):
 
 ```powershell
-git clone https://github.com/<your-username>/handges.git
-cd handges
+git clone https://github.com/SKNOTFOUND248/HandGes.git
+cd HandGes
 uv venv --python 3.11 .venv
 uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 ```

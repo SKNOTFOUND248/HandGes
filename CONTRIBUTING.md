@@ -8,8 +8,8 @@ Thank you for helping improve HandGes! Whether you're tuning smoothing math, fix
 
 1. **Fork & clone** the repository:
    ```powershell
-   git clone https://github.com/<your-username>/handges.git
-   cd handges
+   git clone https://github.com/SKNOTFOUND248/HandGes.git
+   cd HandGes
    ```
 2. **Create a Python 3.11 virtual environment** (using [`uv`](https://docs.astral.sh/uv/) or `venv`):
    ```powershell
