@@ -45,6 +45,9 @@ class CameraStream:
         fps: int = 30,
         mirror: bool = True,
         backend: str = "dshow",
+        fourcc: str = "MJPG",
+        low_light_threshold: float = 75.0,
+        low_light_gamma: float = 1.45,
         max_consecutive_failures: int = 30,
     ) -> None:
         self.index = index
@@ -53,7 +56,18 @@ class CameraStream:
         self.fps = fps
         self.mirror = mirror
         self.backend = backend.lower()
+        self.fourcc = (fourcc or "").upper()
+        self.low_light_threshold = float(low_light_threshold)
+        self.low_light_gamma = float(low_light_gamma)
         self.max_consecutive_failures = max_consecutive_failures
+
+        self._gamma_lut: Optional[np.ndarray] = None
+        if self.low_light_gamma > 0 and abs(self.low_light_gamma - 1.0) > 1e-3:
+            inv = 1.0 / self.low_light_gamma
+            self._gamma_lut = np.array(
+                [min(255, int(round(((i / 255.0) ** inv) * 255.0))) for i in range(256)],
+                dtype=np.uint8,
+            )
 
         self._cap: Optional[cv2.VideoCapture] = None
         self._thread: Optional[threading.Thread] = None
@@ -98,6 +112,8 @@ class CameraStream:
         for api_pref in candidates:
             cap = cv2.VideoCapture(self.index, api_pref)
             if cap.isOpened():
+                if len(self.fourcc) == 4:
+                    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*self.fourcc))
                 cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
                 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
                 cap.set(cv2.CAP_PROP_FPS, self.fps)
@@ -207,6 +223,11 @@ class CameraStream:
             frame = cv2.flip(frame, 1)
         elif copy:
             frame = frame.copy()
+
+        # Mild conditional gamma boost only when frames are genuinely dim.
+        if self._gamma_lut is not None and self.low_light_threshold > 0:
+            if float(frame[::8, ::8].mean()) < self.low_light_threshold:
+                frame = cv2.LUT(frame, self._gamma_lut)
 
         return FramePacket(frame=frame, timestamp_ms=ts_ms, seq=seq)
 
