@@ -119,6 +119,7 @@ flowchart LR
 | Thumb + index pinch & hold (`0.35 s` or `12 px`) | Drag and drop |
 | Thumb + middle pinch | Right click (latched — one click per pinch) |
 | Index + middle fingers up, move vertically | Scroll up / down (keep ring & pinky curled) |
+| Closed fist (rock pose ✊) | Pause cursor movement & glide cleanly to screen center |
 | Open palm held `1.5 s` | Pause or resume *(optional)* |
 | `Ctrl + Alt + P` or tray icon | Global pause / resume |
 | `Ctrl + Alt + Q` or tray → **Quit** | Cleanly exit HandGes from anywhere |
@@ -203,8 +204,8 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 | `mapping.anchor_mode` | `palm_centroid` | `palm_centroid` (steadiest) or `landmark` |
 | `mapping.max_jump_norm` | `0.22` | Rejects single-frame blur teleport glitches |
 | `mapping.monitor` | `primary` | `primary`, `virtual` (all monitors), or 0-based index |
-| `filter.min_cutoff` / `beta` | `0.4` / `0.015` | One Euro smoothing (lower `min_cutoff` = steadier) |
-| `filter.deadzone_px` | `1.8` | Locks cursor against tiny stationary jitter |
+| `filter.min_cutoff` / `beta` | `0.28` / `0.018` | One Euro smoothing (lower `min_cutoff` = steadier) |
+| `filter.deadzone_px` | `2.6` | Locks cursor against tiny stationary jitter |
 | `filter.cursor_hz` | `90` | Decoupled OS cursor update rate (`0` disables) |
 | `filter.prediction_s` | `0.018` | Clamped velocity lead (`18 ms`) masking webcam lag |
 | `magnet.enabled` / `strength` | `true` / `0.42` | Gentle magnetic snapping to clickable UI controls |
@@ -213,6 +214,7 @@ Edit [`config.yaml`](config.yaml) (via tray icon → **Open Config**), save, and
 | `gestures.pre_pinch_ratio` | `0.36` | Damps cursor speed as thumb approaches index tip |
 | `gestures.scroll_gain` | `0.08` | Vertical scroll speed multiplier |
 | `gestures.enable_palm_pause` | `true` | Set `false` to pause only with hotkey / tray |
+| `gestures.enable_fist_recenter` | `true` | Closed fist (rock pose) pauses & centers cursor |
 | `gestures.pause_hold_s` | `1.5` | Hold duration for open-palm pause/resume |
 | `controller.pause_hotkey` | `<ctrl>+<alt>+p` | Global pause/resume shortcut |
 | `controller.quit_hotkey` | `<ctrl>+<alt>+q` | Global clean exit shortcut (`""` disables) |

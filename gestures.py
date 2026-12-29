@@ -24,6 +24,7 @@ class Gesture(str, Enum):
     MIDDLE_PINCH = "MIDDLE_PINCH"
     SCROLL = "SCROLL"
     OPEN_PALM = "OPEN_PALM"
+    FIST = "FIST"
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,8 @@ class GestureClassifier:
             return Gesture.OPEN_PALM
         if index_up and middle_up and not ring_up and not pinky_up:
             return Gesture.SCROLL
+        if not index_up and not middle_up and not ring_up and not pinky_up:
+            return Gesture.FIST
         return Gesture.MOVE
 
     def update(self, landmarks: np.ndarray) -> GestureReading:

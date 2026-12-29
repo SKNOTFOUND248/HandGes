@@ -67,6 +67,11 @@ Scroll (with your fingers):
   Note: Scrolling is already built in and enabled by default.
   If scrolling feels too fast or too slow, edit scroll_gain in config.yaml.
 
+Pause cursor & recenter (Rock pose / closed fist):
+  Close all fingers into a fist (rock pose). The cursor immediately stops
+  tracking, releases any held button, and glides cleanly to the middle of
+  the screen until you open your hand again.
+
 Pause / Resume:
   Hold your OPEN PALM (all 5 fingers extended) steady for 1.5 seconds.
   Hold it again for 1.5 seconds to resume.

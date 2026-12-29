@@ -314,3 +314,47 @@ def test_controller_scroll_exit_blocks_accidental_clicks_during_cooldown() -> No
     ctl.update((55.0, 65.0), clf.update(_open_palm()), now=0.58)
     ctl.update((55.0, 65.0), clf.update(_with_pinch(12, 0.15)), now=0.65)
     assert mouse.events.count(("click", Button.right, 1)) == 1
+
+
+def _closed_fist() -> np.ndarray:
+    pts = _base_hand()
+    # Curl index and middle tips back below their PIP joints; bring thumb close too
+    ox, oy = 0.5, 0.7
+    pts[7] = [ox - 0.06, oy - 0.22, 0.0]
+    pts[8] = [ox - 0.06, oy - 0.19, 0.0]
+    pts[11] = [ox + 0.00, oy - 0.23, 0.0]
+    pts[12] = [ox + 0.00, oy - 0.20, 0.0]
+    # Keep thumb close to both index & middle (classic closed fist)
+    pts[4] = [ox - 0.03, oy - 0.19, 0.0]
+    return pts
+
+
+def test_fist_classifies_and_recenters_cursor_to_middle() -> None:
+    mouse = _FakeMouse()
+    ctl = HandMouseController(
+        ControllerConfig(enable_fist_recenter=True),
+        screen_height=1080,
+        screen_center=(960.0, 540.0),
+        mouse=mouse,
+    )
+    clf = GestureClassifier(GestureConfig(confirm_frames=1, pinch_confirm_frames=1))
+
+    # First drag briefly, then close hand into fist
+    ctl.update((200.0, 150.0), clf.update(_with_pinch(8, 0.15)), now=0.0)
+    ctl.update((250.0, 150.0), clf.update(_with_pinch(8, 0.15)), now=0.6)
+    assert ctl.state == ControllerState.DRAG
+
+    fist_reading = clf.update(_closed_fist())
+    assert fist_reading.gesture == Gesture.FIST
+    ctl.update((100.0, 900.0), fist_reading, now=0.7)
+    assert ctl.state == ControllerState.IDLE
+    assert ("release", Button.left) in mouse.events
+    assert mouse.position == (960, 540)
+
+    # Continuing to hold fist ignores further hand movement
+    ctl.update((10.0, 10.0), fist_reading, now=0.9)
+    assert mouse.position == (960, 540)
+
+    # Opening hand resumes tracking immediately
+    ctl.update((400.0, 300.0), clf.update(_open_palm()), now=1.1)
+    assert mouse.position == (400, 300)

@@ -36,6 +36,7 @@ class ControllerConfig:
     scroll_exit_cooldown_s: float = 0.45
     pause_hold_s: float = 1.5
     enable_palm_pause: bool = True
+    enable_fist_recenter: bool = True
     pre_pinch_ratio: float = 0.42
     pre_pinch_damping: float = 0.25
 
@@ -47,18 +48,23 @@ class HandMouseController:
         self,
         config: ControllerConfig | None = None,
         screen_height: int = 1080,
+        screen_center: Optional[tuple[float, float]] = None,
         mouse: Optional[MouseController] = None,
         direct_move: bool = True,
         on_click: Optional[Callable[[str], None]] = None,
     ) -> None:
         self.config = config or ControllerConfig()
         self.screen_height = max(1, int(screen_height))
+        self.screen_center: tuple[float, float] = (
+            screen_center if screen_center is not None else (960.0, self.screen_height * 0.5)
+        )
         self.mouse = mouse if mouse is not None else MouseController()
         self.direct_move = direct_move
         self._on_click = on_click
 
         self.state: ControllerState = ControllerState.IDLE
         self.paused: bool = False
+        self._fist_centered: bool = False
 
         self._lock = threading.Lock()
         self._target_pos: Optional[tuple[float, float]] = None
@@ -124,6 +130,7 @@ class HandMouseController:
         self._scroll_accum = 0.0
         self._scroll_cooldown_until = 0.0
         self._last_scroll_tick_time = -10.0
+        self._fist_centered = False
 
     def on_hand_lost(self) -> None:
         """Called when no hand is detected; releases buttons and resets holds."""
@@ -178,6 +185,26 @@ class HandMouseController:
         if self.paused:
             self.release_all()
             return self.state
+
+        # Closed fist / Rock pose: stop tracking, release buttons, and smoothly
+        # park the cursor at the center of the active screen until hand opens.
+        if self.config.enable_fist_recenter and gesture == Gesture.FIST:
+            if not self._fist_centered:
+                self._release_left()
+                self.state = ControllerState.IDLE
+                self._last_scroll_y = None
+                self._scroll_accum = 0.0
+                self._move_cursor(self.screen_center[0], self.screen_center[1], damping=0.8)
+                self._fist_centered = True
+                logger.info(
+                    "Fist (rock) — cursor paused & centered at (%.0f, %.0f)",
+                    self.screen_center[0],
+                    self.screen_center[1],
+                )
+            else:
+                self._set_cursor_target(self.screen_center, damping=0.8)
+            return self.state
+        self._fist_centered = False
 
         # Reset right-click latch when gesture leaves MIDDLE_PINCH.
         if gesture != Gesture.MIDDLE_PINCH:

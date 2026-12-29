@@ -184,20 +184,23 @@ class HandGesApp:
                 pinch_confirm_frames=int(ges_cfg.get("pinch_confirm_frames", 2)),
             )
         )
+        bounds = self.mapper.bounds
         self.controller = HandMouseController(
             config=ControllerConfig(
                 drag_hold_s=float(ges_cfg.get("drag_hold_s", 0.45)),
                 drag_move_px=float(ges_cfg.get("drag_move_px", 35.0)),
                 double_click_s=float(ges_cfg.get("double_click_s", 0.40)),
                 scroll_gain=float(ges_cfg.get("scroll_gain", 0.08)),
-                scroll_deadzone_px=float(ges_cfg.get("scroll_deadzone_px", 2.0)),
+                scroll_deadzone_px=float(ges_cfg.get("scroll_deadzone_px", 5.0)),
                 scroll_exit_cooldown_s=float(ges_cfg.get("scroll_exit_cooldown_s", 0.45)),
                 pause_hold_s=float(ges_cfg.get("pause_hold_s", 1.5)),
                 enable_palm_pause=bool(ges_cfg.get("enable_palm_pause", True)),
+                enable_fist_recenter=bool(ges_cfg.get("enable_fist_recenter", True)),
                 pre_pinch_ratio=float(ges_cfg.get("pre_pinch_ratio", 0.42)),
                 pre_pinch_damping=float(ges_cfg.get("pre_pinch_damping", 0.25)),
             ),
-            screen_height=self.mapper.bounds.height,
+            screen_height=bounds.height,
+            screen_center=(bounds.left + bounds.width * 0.5, bounds.top + bounds.height * 0.5),
             direct_move=(self.cursor_hz <= 0),
             on_click=self.hud.flash,
         )
@@ -407,10 +410,14 @@ class HandGesApp:
                     else:
                         self._last_pinch_progress = 0.0
 
-                    # Gently magnetize toward clickable Windows UI controls when IDLE
+                    # Gently magnetize toward clickable Windows UI controls when IDLE (not FIST)
                     snapped = False
                     eff_pos = smooth_pos
-                    if self.controller.state.value == "IDLE" and not self.controller.paused:
+                    if (
+                        self.controller.state.value == "IDLE"
+                        and reading.gesture.value != "FIST"
+                        and not self.controller.paused
+                    ):
                         self.magnet.set_query_pos(smooth_pos)
                         boost = 1.4 if self._last_pinch_progress > 0.1 else 1.0
                         eff_pos, snapped = self.magnet.snap(smooth_pos, strength_boost=boost)

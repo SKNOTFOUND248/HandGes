@@ -36,10 +36,10 @@ mapping:
   monitor: primary            # primary | virtual | integer index (0, 1, ...)
 
 filter:
-  min_cutoff: 0.4      # Lower = steadier when still; raise slightly if sluggish
-  beta: 0.015          # Higher = faster catch-up on quick movements
+  min_cutoff: 0.28     # Lower = rock-steady when still (beats fixed moving mean with no lag)
+  beta: 0.018          # Higher = snappy catch-up on quick movements
   d_cutoff: 1.0
-  deadzone_px: 1.8     # Suppresses micro-jitter when holding still to click
+  deadzone_px: 2.6     # Locks out stationary webcam shimmer when aiming
   cursor_hz: 90        # Decoupled OS cursor interpolation rate (0 = disabled)
   response_hz: 28.0    # Smoothness of interpolation chase
   prediction_s: 0.018  # Clamped velocity lead (18 ms) to mask webcam USB lag
@@ -61,6 +61,7 @@ gestures:
   scroll_deadzone_px: 5.0      # Filters hand tremor during scroll / right-click
   scroll_exit_cooldown_s: 0.45 # Blocks accidental right/left clicks right after scrolling
   enable_palm_pause: true      # Set false to pause only with hotkey / tray icon
+  enable_fist_recenter: true   # Closed fist (rock) stops cursor & glides to screen center
   pause_hold_s: 1.5
 
 controller:
